@@ -2,6 +2,7 @@ import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/setting
 import { msg, type M } from "gt-i18n";
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { adjacentGroupMembers } from "./threadGroups.ts";
+import { resolveThreadActivityTimestamp } from "./threadSort.ts";
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenRunFailure } from "./threadSettled.ts";
 
@@ -166,7 +167,7 @@ export function sidebarStatusOptions(resolve: M) {
   }));
 }
 
-// Rank once per row. Streaming updates leave same-status rows in their original order.
+// Latest activity leads each status, so a row stays where its last run left it. Streaming moves nothing.
 export function sortBySidebarStatus(
   threads: readonly EnvironmentThreadShell[],
   order: SidebarStatusOrder,
@@ -198,7 +199,11 @@ export function sortBySidebarStatus(
               status === "reconnecting"
             ? order.indexOf("i")
             : -1;
-    const time = completed ? Date.parse(row.latestRun?.completedAt ?? "") : undefined;
+    // A silent scheduled check is not activity.
+    const activity = row.source?.latestRunQuiet
+      ? row.latestUserMessageAt
+      : resolveThreadActivityTimestamp(row);
+    const time = Date.parse(activity ?? "");
     return { thread, rank, time: time || 0 };
   });
   ranked.sort((a, b) => a.rank - b.rank || b.time - a.time);
