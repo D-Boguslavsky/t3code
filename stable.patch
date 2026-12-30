@@ -40,7 +40,7 @@ index 6c9ed9c2..171d04b7 100644
  /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */
  export function subscribeBrowserClientSettingsWrites(onChange: () => void): () => void {
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 51e10970..1b9aebad 100644
+index 51e10970..4ecc2d7b 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -1,2 +1,6 @@
@@ -101,39 +101,14 @@ index 51e10970..1b9aebad 100644
 +    if (autoOrder && target.section === "active") return null;
      const outline = groupOutlines.get(activeKey);
      if (outline) {
-@@ -4206,4 +4220,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
-                       />,
-                     ];
-+                    const pet = <SidebarPet key="sidebar-pet" threads={visibleThreads} />;
-+                    const petBefore = !petEnabled
-+                      ? null
-+                      : workingThreads.length > 0
-+                        ? "working"
-+                        : snoozedThreads.length > 0
-+                          ? "snoozed"
-+                          : "settled";
-                     for (const item of sidebarListItems) {
-                       if (item.kind === "group") {
-@@ -4396,4 +4418,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
-                           break;
-                         case "working-header":
-+                          if (petBefore === "working") items.push(pet);
-                           items.push(
-                             <SidebarSectionHeader
-@@ -4411,4 +4434,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
-                           break;
-                         case "snoozed-header":
-+                          if (petBefore === "snoozed") items.push(pet);
-                           items.push(
-                             <SidebarSectionHeader
-@@ -4426,4 +4450,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
-                           break;
-                         case "settled-header":
-+                          if (petBefore === "settled") items.push(pet);
-                           items.push(
-                             <SidebarSectionHeader
+@@ -4508,4 +4522,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+         </SidebarGroup>
+       </SidebarContent>
++      {petEnabled ? <SidebarPet threads={visibleThreads} /> : null}
+       <SidebarChromeFooter isElectron={isElectron} />
+     </SidebarFolderDrop>
 diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
-index 7cb7dc2b..0285f6c1 100644
+index 7cb7dc2b..7fe8d8b0 100644
 --- a/apps/web/src/components/settings/SettingsPanels.tsx
 +++ b/apps/web/src/components/settings/SettingsPanels.tsx
 @@ -1,2 +1,7 @@
@@ -233,7 +208,7 @@ index 7cb7dc2b..0285f6c1 100644
 +        />
 +        <SettingsRow
 +          {...setting("sidebar-pet")}
-+          description={gt`A cat lives in the empty space below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
++          description={gt`A cat lives below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
 +          control={
 +            <Switch
 +              checked={settings.sidebarPetEnabled}
@@ -277,7 +252,7 @@ index a00f440c..5cb6c279 100644
      id: "working-shelf",
 diff --git a/apps/web/src/components/sidebar/SidebarPet.tsx b/apps/web/src/components/sidebar/SidebarPet.tsx
 new file mode 100644
-index 00000000..f0bb33f4
+index 00000000..e6828f9d
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarPet.tsx
 @@ -0,0 +1,121 @@
@@ -314,10 +289,10 @@ index 00000000..f0bb33f4
 +    : { day, count: 0, since: Math.max(midnight, saved?.since ?? 0) };
 +}
 +
-+/** Fills the gap below the active threads. Each thread that finishes feeds the cat one fish. */
++/** Keeps a ledge above the footer, so a long list never hides it. Each thread that finishes feeds the cat one fish. */
 +export function SidebarPet({ threads }: { readonly threads: readonly EnvironmentThreadShell[] }) {
 +  const still = useMediaQuery("(prefers-reduced-motion: reduce)");
-+  const hostRef = useRef<HTMLLIElement>(null);
++  const hostRef = useRef<HTMLDivElement>(null);
 +  const canvasRef = useRef<HTMLCanvasElement>(null);
 +  const engineRef = useRef<SidebarPetEngine | null>(null);
 +
@@ -347,7 +322,7 @@ index 00000000..f0bb33f4
 +    if (!host || !canvas) return;
 +    const engine = createSidebarPet(canvas, { still });
 +    engineRef.current = engine;
-+    const fit = () => engine.resize(host.clientWidth, host.clientHeight);
++    const fit = () => engine.resize(host.clientWidth);
 +    fit();
 +    engine.setCount(readMeals().count);
 +    const unobserve = observeResize(host, fit);
@@ -382,12 +357,12 @@ index 00000000..f0bb33f4
 +  }, [finishedKey]);
 +
 +  return (
-+    <li
++    <div
 +      ref={hostRef}
 +      aria-hidden
 +      data-sidebar-pet
-+      // List motion slides every row; the cat stays on its ledge, so important styles win over it.
-+      className="relative min-h-0 flex-1 list-none transform-none! opacity-100!"
++      className="relative mx-2 shrink-0"
++      style={{ height: PET_ROWS * 3 }}
 +    >
 +      <canvas
 +        ref={canvasRef}
@@ -399,20 +374,20 @@ index 00000000..f0bb33f4
 +          if (engine?.hits(event.clientX - box.left, event.clientY - box.top)) engine.pet();
 +        }}
 +      />
-+    </li>
++    </div>
 +  );
 +}
 diff --git a/apps/web/src/components/sidebar/sidebarPetEngine.ts b/apps/web/src/components/sidebar/sidebarPetEngine.ts
 new file mode 100644
-index 00000000..663946a2
+index 00000000..67eed895
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/sidebarPetEngine.ts
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,398 @@
 +/** Pixel cat drawn on a low-resolution canvas. It redraws a few times a second at most, and only when a frame changed. */
 +
 +export type PetMood = "idle" | "working" | "attention";
 +
-+export const PET_ROWS = 34;
++export const PET_ROWS = 30;
 +const PIXEL = 3;
 +const SLEEP_AFTER_MS = 180_000;
 +
@@ -504,8 +479,7 @@ index 00000000..663946a2
 +  setCount(count: number): void;
 +  feed(count: number): void;
 +  pet(): void;
-+  /** Hides and stops the cat when the gap is too short for it. */
-+  resize(cssWidth: number, cssHeight: number): void;
++  resize(cssWidth: number): void;
 +  hits(cssX: number, cssY: number): boolean;
 +  dispose(): void;
 +}
@@ -536,7 +510,6 @@ index 00000000..663946a2
 +  let particles: Particle[] = [];
 +  let timer: number | undefined;
 +  let lastFrame = "";
-+  let shown = true;
 +
 +  const paint = (art: readonly string[], left: number, top: number, flip = false) => {
 +    for (let row = 0; row < art.length; row += 1) {
@@ -745,7 +718,6 @@ index 00000000..663946a2
 +  const tick = () => {
 +    window.clearTimeout(timer);
 +    timer = undefined;
-+    if (!shown) return;
 +    const now = performance.now();
 +    const delay = advance(now);
 +    draw(now);
@@ -788,13 +760,7 @@ index 00000000..663946a2
 +      }
 +      wake();
 +    },
-+    resize(cssWidth, cssHeight) {
-+      const fits = cssHeight >= (PET_ROWS + 3) * PIXEL;
-+      if (fits !== shown) {
-+        shown = fits;
-+        canvas.style.display = fits ? "block" : "none";
-+        wake();
-+      }
++    resize(cssWidth) {
 +      const next = Math.max(30, Math.floor(cssWidth / PIXEL));
 +      if (next === columns && canvas.width === next) return;
 +      columns = next;
