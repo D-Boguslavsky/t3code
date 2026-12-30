@@ -1,0 +1,101 @@
+{
+  "apps/web/src/i18n/translations/de.json": {
+    "2078d1565a037e7c": "Dynamisch zeigt zuerst abgeschlossene, dann laufende und zuletzt inaktive Threads. Anfragen und Fehler bleiben oben. Klassisch aktiviert den separaten Arbeitsbereich, sofern eingestellt.",
+    "16dc23b38286d7a8": "Klassisch",
+    "67939ebb949e742f": "Dynamisch",
+    "bfe73639f9c7cc32": "Thread-Reihenfolge",
+    "5cb2e71194adb8d6": "Thread-Reihenfolge zurücksetzen",
+    "c46b3e05df66ce32": "Statusreihenfolge",
+    "b77bdc467cf8a396": "Sortierung Status dynamisch individuell klassisch abgeschlossen inaktiv"
+  },
+  "apps/web/src/i18n/translations/en.json": {
+    "2078d1565a037e7c": "Dynamic shows completed threads first, then working, then idle. Requests and errors stay on top. Choose Legacy to use the Working section.",
+    "16dc23b38286d7a8": "Legacy",
+    "67939ebb949e742f": "Dynamic",
+    "bfe73639f9c7cc32": "Thread order",
+    "5cb2e71194adb8d6": "Reset thread order",
+    "c46b3e05df66ce32": "Status order",
+    "b77bdc467cf8a396": "sort status dynamic custom legacy completed idle"
+  },
+  "apps/web/src/i18n/translations/es.json": {
+    "2078d1565a037e7c": "El orden dinámico muestra primero los hilos completados, luego los que están en curso y después los inactivos. Las solicitudes y los errores quedan arriba. Elige Clásico para usar la sección de trabajo.",
+    "16dc23b38286d7a8": "Clásico",
+    "67939ebb949e742f": "Dinámico",
+    "bfe73639f9c7cc32": "Orden de hilos",
+    "5cb2e71194adb8d6": "Restablecer el orden de hilos",
+    "c46b3e05df66ce32": "Orden de estados",
+    "b77bdc467cf8a396": "ordenar estado dinámico personalizado clásico completado inactivo"
+  },
+  "apps/web/src/i18n/translations/fr.json": {
+    "2078d1565a037e7c": "Le mode dynamique affiche les fils terminés, puis ceux en cours et enfin les fils inactifs. Les demandes et les erreurs restent en tête. Choisissez Classique pour utiliser la section de travail.",
+    "16dc23b38286d7a8": "Classique",
+    "67939ebb949e742f": "Dynamique",
+    "bfe73639f9c7cc32": "Ordre des fils",
+    "5cb2e71194adb8d6": "Réinitialiser l’ordre des fils",
+    "c46b3e05df66ce32": "Ordre des statuts",
+    "b77bdc467cf8a396": "tri statut dynamique personnalisé classique terminé inactif"
+  },
+  "apps/web/src/i18n/translations/ja.json": {
+    "2078d1565a037e7c": "動的では完了、作業中、待機中の順に表示します。リクエストとエラーは最上部に残ります。作業中のセクションを使うには従来を選択してください。",
+    "16dc23b38286d7a8": "従来",
+    "67939ebb949e742f": "動的",
+    "bfe73639f9c7cc32": "スレッドの順序",
+    "5cb2e71194adb8d6": "スレッドの順序をリセット",
+    "c46b3e05df66ce32": "ステータスの順序",
+    "b77bdc467cf8a396": "並べ替え 状態 動的 カスタム 従来 完了 待機"
+  },
+  "apps/web/src/i18n/translations/ko.json": {
+    "2078d1565a037e7c": "동적 모드에서는 완료, 작업 중, 유휴 순으로 표시합니다. 요청과 오류는 맨 위에 유지됩니다. 작업 중 섹션을 사용하려면 기존을 선택하세요.",
+    "16dc23b38286d7a8": "기존",
+    "67939ebb949e742f": "동적",
+    "bfe73639f9c7cc32": "스레드 순서",
+    "5cb2e71194adb8d6": "스레드 순서 초기화",
+    "c46b3e05df66ce32": "상태 순서",
+    "b77bdc467cf8a396": "정렬 상태 동적 사용자 지정 기존 완료 유휴"
+  },
+  "apps/web/src/i18n/translations/pl.json": {
+    "2078d1565a037e7c": "Kolejność dynamiczna pokazuje najpierw ukończone wątki, potem trwające, a na końcu nieaktywne. Prośby i błędy pozostają na górze. Wybierz kolejność klasyczną, aby używać sekcji pracy.",
+    "16dc23b38286d7a8": "Klasyczna",
+    "67939ebb949e742f": "Dynamiczna",
+    "bfe73639f9c7cc32": "Kolejność wątków",
+    "5cb2e71194adb8d6": "Przywróć kolejność wątków",
+    "c46b3e05df66ce32": "Kolejność stanów",
+    "b77bdc467cf8a396": "sortowanie stan dynamiczna własna klasyczna ukończone nieaktywne"
+  },
+  "apps/web/src/i18n/translations/pt-BR.json": {
+    "2078d1565a037e7c": "A ordem dinâmica mostra primeiro as conversas concluídas, depois as em andamento e por fim as inativas. Solicitações e erros ficam no topo. Escolha Clássica para usar a seção de trabalho.",
+    "16dc23b38286d7a8": "Clássica",
+    "67939ebb949e742f": "Dinâmica",
+    "bfe73639f9c7cc32": "Ordem das conversas",
+    "5cb2e71194adb8d6": "Redefinir ordem das conversas",
+    "c46b3e05df66ce32": "Ordem dos estados",
+    "b77bdc467cf8a396": "ordenar estado dinâmica personalizada clássica concluída inativa"
+  },
+  "apps/web/src/i18n/translations/ru.json": {
+    "2078d1565a037e7c": "Динамический порядок показывает сначала завершённые ветки, затем работающие и в конце неактивные. Запросы и ошибки остаются наверху. Выберите обычный порядок для отдельного раздела работающих веток.",
+    "16dc23b38286d7a8": "Обычный",
+    "67939ebb949e742f": "Динамический",
+    "bfe73639f9c7cc32": "Порядок веток",
+    "5cb2e71194adb8d6": "Сбросить порядок веток",
+    "c46b3e05df66ce32": "Порядок статусов",
+    "b77bdc467cf8a396": "сортировка статус динамический свой обычный завершено неактивно"
+  },
+  "apps/web/src/i18n/translations/sv.json": {
+    "2078d1565a037e7c": "Dynamisk visar först slutförda trådar, sedan pågående och sist inaktiva. Förfrågningar och fel ligger överst. Välj Klassisk för att använda arbetsavsnittet.",
+    "16dc23b38286d7a8": "Klassisk",
+    "67939ebb949e742f": "Dynamisk",
+    "bfe73639f9c7cc32": "Trådordning",
+    "5cb2e71194adb8d6": "Återställ trådordning",
+    "c46b3e05df66ce32": "Statusordning",
+    "b77bdc467cf8a396": "sortera status dynamisk anpassad klassisk klar inaktiv"
+  },
+  "apps/web/src/i18n/translations/zh.json": {
+    "2078d1565a037e7c": "动态模式依次显示已完成、工作中和空闲的会话。请求和错误始终置顶。选择传统模式可使用工作中分区。",
+    "16dc23b38286d7a8": "传统",
+    "67939ebb949e742f": "动态",
+    "bfe73639f9c7cc32": "会话顺序",
+    "5cb2e71194adb8d6": "重置会话顺序",
+    "c46b3e05df66ce32": "状态顺序",
+    "b77bdc467cf8a396": "排序 状态 动态 自定义 传统 已完成 空闲"
+  }
+}

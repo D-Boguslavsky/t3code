@@ -1,0 +1,256 @@
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 51e10970..80fbd065 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -1 +1,5 @@
++import {
++  activeStatusOrder,
++  sortBySidebarStatus,
++} from "@t3tools/client-runtime/state/thread-status";
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+@@ -564,4 +568,6 @@ function useSidebarThreads(input: {
+   // Folders already separate the work, so boring mode has no Working shelf.
++  const statusOrder = useClientSettings(activeStatusOrder);
++  const localVisits = useUiStateStore((s) => (statusOrder ? s.threadLastVisitedAtById : undefined));
+   const workingShelfEnabled =
+-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
++    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && !statusOrder && folderGroups === null;
+   const inboxReturnsVersion = useSyncExternalStore(
+@@ -615,4 +621,6 @@ function useSidebarThreads(input: {
+ 
+-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+-    partition;
++  const { pinnedThreads, workingThreads, snoozedThreads, settledThreads } = partition;
++  const activeThreads = statusOrder
++    ? sortBySidebarStatus(partition.activeThreads, statusOrder, folderGroups !== null, localVisits)
++    : partition.activeThreads;
+   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
+@@ -698,2 +706,4 @@ function useSidebarThreads(input: {
+     ...partition,
++    activeThreads,
++    autoOrder: statusOrder !== null,
+     workingShelfEnabled,
+@@ -1481,2 +1491,3 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     activeThreads,
++    autoOrder,
+     workingThreads,
+@@ -2686,2 +2697,3 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     if (target === null) return null;
++    if (autoOrder && target.section === "active") return null;
+     const outline = groupOutlines.get(activeKey);
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index 7cb7dc2b..786f5301 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -1 +1,6 @@
++import {
++  orderHint,
++  sidebarOrderOptions,
++  sidebarStatusOptions,
++} from "@t3tools/client-runtime/state/thread-status";
+ import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
+@@ -543,2 +548,5 @@ export function useSettingsRestore(onRestored?: () => void) {
+       : []),
++    ...(settings.sidebarOrderMode !== "legacy" || settings.sidebarStatusOrder !== "cwi"
++      ? [gt`Thread order`]
++      : []),
+     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
+@@ -761,2 +769,4 @@ export function useSettingsRestore(onRestored?: () => void) {
+       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
++      sidebarOrderMode: "legacy",
++      sidebarStatusOrder: "cwi",
+       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
+@@ -885,2 +895,3 @@ export function GeneralSettingsPanel() {
+   );
++  const statusOptions = sidebarStatusOptions(m);
+   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
+@@ -1026,2 +1037,65 @@ export function GeneralSettingsPanel() {
+         />
++        <SettingsRow
++          {...setting("thread-order")}
++          description={m(orderHint)}
++          resetAction={
++            settings.sidebarOrderMode !== "legacy" || settings.sidebarStatusOrder !== "cwi" ? (
++              <SettingResetButton
++                ariaLabel={gt`Reset thread order`}
++                onClick={() =>
++                  updateSettings({ sidebarOrderMode: "legacy", sidebarStatusOrder: "cwi" })
++                }
++              />
++            ) : null
++          }
++          control={
++            <div className="flex flex-wrap justify-end gap-2">
++              <Select
++                value={settings.sidebarOrderMode}
++                onValueChange={(id) => {
++                  const choice = sidebarOrderOptions.find((item) => item.id === id);
++                  if (choice) updateSettings({ sidebarOrderMode: choice.id });
++                }}
++              >
++                <SelectTrigger size="sm" aria-label={gt`Thread order`}>
++                  <SelectValue>
++                    {m(
++                      sidebarOrderOptions.find((item) => item.id === settings.sidebarOrderMode)!
++                        .title,
++                    )}
++                  </SelectValue>
++                </SelectTrigger>
++                <SelectPopup align="end">
++                  {sidebarOrderOptions.map((item) => (
++                    <SelectItem key={item.id} value={item.id}>
++                      {m(item.title)}
++                    </SelectItem>
++                  ))}
++                </SelectPopup>
++              </Select>
++              {settings.sidebarOrderMode === "custom" && (
++                <Select
++                  value={settings.sidebarStatusOrder}
++                  onValueChange={(id) => {
++                    const choice = statusOptions.find((item) => item.id === id);
++                    if (choice) updateSettings({ sidebarStatusOrder: choice.id });
++                  }}
++                >
++                  <SelectTrigger size="sm" aria-label={gt`Status order`}>
++                    <SelectValue>
++                      {statusOptions.find((item) => item.id === settings.sidebarStatusOrder)?.title}
++                    </SelectValue>
++                  </SelectTrigger>
++                  <SelectPopup align="end">
++                    {statusOptions.map((item) => (
++                      <SelectItem key={item.id} value={item.id}>
++                        {item.title}
++                      </SelectItem>
++                    ))}
++                  </SelectPopup>
++                </Select>
++              )}
++            </div>
++          }
++        />
+         <SettingsRow
+@@ -1049,3 +1123,6 @@ export function GeneralSettingsPanel() {
+             <Switch
+-              checked={settings.sidebarWorkingShelfEnabled}
++              disabled={settings.sidebarOrderMode !== "legacy"}
++              checked={
++                settings.sidebarOrderMode === "legacy" && settings.sidebarWorkingShelfEnabled
++              }
+               onCheckedChange={(checked) =>
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index a00f440c..9c69d0f7 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -552,2 +552,8 @@ const SETTINGS_SEARCH_ITEMS = [
+   },
++  {
++    id: "thread-order",
++    title: msg("Thread order"),
++    to: "/settings/general",
++    searchTerms: [msg("sort status dynamic custom legacy completed idle")],
++  },
+   {
+diff --git a/packages/client-runtime/src/state/threadStatus.ts b/packages/client-runtime/src/state/threadStatus.ts
+index 7ef97a66..683cad6b 100644
+--- a/packages/client-runtime/src/state/threadStatus.ts
++++ b/packages/client-runtime/src/state/threadStatus.ts
+@@ -1 +1,5 @@
++import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/settings";
++import { msg, type M } from "gt-i18n";
++import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
++import { adjacentGroupMembers } from "./threadGroups.ts";
+ import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
+@@ -144 +148,71 @@ export function shouldRecedeThreadListRow(input: {
+ }
++
++export const orderHint = msg(
++  "Dynamic shows completed threads first, then working, then idle. Requests and errors stay on top. Choose Legacy to use the Working section.",
++);
++const modeLabels = { legacy: msg("Legacy"), dynamic: msg("Dynamic"), custom: msg("Custom") };
++export const sidebarOrderOptions = SidebarOrderMode.literals.map((id) => ({
++  id,
++  title: modeLabels[id],
++}));
++
++const statusLabels = { c: msg("Completed"), w: msg("Working"), i: msg("Idle") };
++export function sidebarStatusOptions(resolve: M) {
++  return SidebarStatusOrder.literals.map((id) => ({
++    id,
++    title: Array.from(id, (key) => resolve(statusLabels[key as keyof typeof statusLabels])).join(
++      " → ",
++    ),
++  }));
++}
++
++// Rank once per row. Streaming updates leave same-status rows in their original order.
++export function sortBySidebarStatus(
++  threads: readonly EnvironmentThreadShell[],
++  order: SidebarStatusOrder,
++  folders = false,
++  localVisits?: Readonly<Record<string, string | undefined>>,
++) {
++  const ranked = threads.map((thread) => {
++    const row =
++      thread.lastVisitedAt === undefined && localVisits
++        ? {
++            ...thread,
++            lastVisitedAt:
++              localVisits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))] ?? null,
++          }
++        : thread;
++    const status = resolveThreadListRowStatus(row);
++    const completed = status === "ready" && hasUnseenCompletion(row);
++    const plan =
++      row.interactionMode === "plan" && row.hasActionableProposedPlan && status === "ready";
++    const rank =
++      completed || plan
++        ? order.indexOf("c")
++        : status === "working" || status === "preparing"
++          ? order.indexOf("w")
++          : status === "ready" ||
++              status === "waiting" ||
++              status === "offline" ||
++              status === "connecting" ||
++              status === "reconnecting"
++            ? order.indexOf("i")
++            : -1;
++    const time = completed ? Date.parse(row.latestRun?.completedAt ?? "") : undefined;
++    return { thread, rank, time: time || 0 };
++  });
++  ranked.sort((a, b) => a.rank - b.rank || b.time - a.time);
++  const sorted = ranked.map((row) => row.thread);
++  return folders ? sorted : adjacentGroupMembers(sorted);
++}
++
++export function activeStatusOrder(prefs: {
++  readonly sidebarOrderMode?: SidebarOrderMode;
++  readonly sidebarStatusOrder?: SidebarStatusOrder;
++}): SidebarStatusOrder | null {
++  return prefs.sidebarOrderMode === "dynamic"
++    ? "cwi"
++    : prefs.sidebarOrderMode === "custom"
++      ? (prefs.sidebarStatusOrder ?? "cwi")
++      : null;
++}
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index b71087de..98889df6 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -97,2 +97,7 @@ export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "upda
+ 
++export const SidebarOrderMode = Schema.Literals(["legacy", "dynamic", "custom"]);
++export type SidebarOrderMode = typeof SidebarOrderMode.Type;
++export const SidebarStatusOrder = Schema.Literals(["cwi", "ciw", "wci", "wic", "icw", "iwc"]);
++export type SidebarStatusOrder = typeof SidebarStatusOrder.Type;
++
+ export const SidebarThreadSortOrder = Schema.Literals(["updated_at", "created_at"]);
+@@ -645,2 +650,8 @@ export const ClientSettingsSchema = Schema.Struct({
+   sidebarRowLayoutSetAt: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
++  sidebarOrderMode: SidebarOrderMode.pipe(
++    Schema.withDecodingDefault(Effect.succeed("legacy" as const)),
++  ),
++  sidebarStatusOrder: SidebarStatusOrder.pipe(
++    Schema.withDecodingDefault(Effect.succeed("cwi" as const)),
++  ),
+   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
