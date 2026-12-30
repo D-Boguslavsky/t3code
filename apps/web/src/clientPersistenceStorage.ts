@@ -1,5 +1,8 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
 
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
@@ -22,6 +25,30 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
   }
 
   setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
+}
+
+const FORK_SETTINGS_STORAGE_KEY = "t3code:fork-client-settings:v1";
+const ForkSettings = Schema.Struct(
+  Struct.pick(ClientSettingsSchema.fields, [
+    "sidebarOrderMode",
+    "sidebarStatusOrder",
+    "sidebarPetEnabled",
+  ]),
+);
+
+/** The stock desktop app drops settings its own schema lacks, so this frontend keeps its own. */
+export function withForkSettings(settings: ClientSettings | null): ClientSettings | null {
+  if (settings === null) return null;
+  try {
+    const saved = getLocalStorageItem(FORK_SETTINGS_STORAGE_KEY, ForkSettings);
+    return { ...settings, ...(saved ?? { sidebarOrderMode: "dynamic" as const }) };
+  } catch {
+    return settings;
+  }
+}
+
+export function writeForkSettings(settings: ClientSettings): void {
+  setLocalStorageItem(FORK_SETTINGS_STORAGE_KEY, settings, ForkSettings);
 }
 
 /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */

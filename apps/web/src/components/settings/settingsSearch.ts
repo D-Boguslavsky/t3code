@@ -557,6 +557,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sort status dynamic custom legacy completed idle")],
   },
   {
+    id: "sidebar-pet",
+    title: msg("Sidebar pet"),
+    to: "/settings/general",
+    searchTerms: [msg("cat animation fish fun")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

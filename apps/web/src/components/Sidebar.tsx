@@ -312,6 +312,7 @@ import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
+import { SidebarPet } from "./sidebar/SidebarPet";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -1485,6 +1486,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const petEnabled = useClientSettings((s) => s.sidebarPetEnabled);
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -4217,6 +4219,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    const pet = <SidebarPet key="sidebar-pet" threads={visibleThreads} />;
+                    const petBefore = !petEnabled
+                      ? null
+                      : workingThreads.length > 0
+                        ? "working"
+                        : snoozedThreads.length > 0
+                          ? "snoozed"
+                          : "settled";
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4407,6 +4417,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "working-header":
+                          if (petBefore === "working") items.push(pet);
                           items.push(
                             <SidebarSectionHeader
                               key="working-shelf-header"
@@ -4422,6 +4433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "snoozed-header":
+                          if (petBefore === "snoozed") items.push(pet);
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
@@ -4437,6 +4449,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
+                          if (petBefore === "settled") items.push(pet);
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"
