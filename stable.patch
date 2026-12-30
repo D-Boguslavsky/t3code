@@ -1,14 +1,63 @@
+diff --git a/apps/web/src/clientPersistenceStorage.ts b/apps/web/src/clientPersistenceStorage.ts
+index 6c9ed9c2..171d04b7 100644
+--- a/apps/web/src/clientPersistenceStorage.ts
++++ b/apps/web/src/clientPersistenceStorage.ts
+@@ -1,4 +1,7 @@
+ import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
+ 
++import * as Schema from "effect/Schema";
++import * as Struct from "effect/Struct";
++
+ import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
+ 
+@@ -25,4 +28,28 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
+ }
+ 
++const FORK_SETTINGS_STORAGE_KEY = "t3code:fork-client-settings:v1";
++const ForkSettings = Schema.Struct(
++  Struct.pick(ClientSettingsSchema.fields, [
++    "sidebarOrderMode",
++    "sidebarStatusOrder",
++    "sidebarPetEnabled",
++  ]),
++);
++
++/** The stock desktop app drops settings its own schema lacks, so this frontend keeps its own. */
++export function withForkSettings(settings: ClientSettings | null): ClientSettings | null {
++  if (settings === null) return null;
++  try {
++    const saved = getLocalStorageItem(FORK_SETTINGS_STORAGE_KEY, ForkSettings);
++    return { ...settings, ...(saved ?? { sidebarOrderMode: "dynamic" as const }) };
++  } catch {
++    return settings;
++  }
++}
++
++export function writeForkSettings(settings: ClientSettings): void {
++  setLocalStorageItem(FORK_SETTINGS_STORAGE_KEY, settings, ForkSettings);
++}
++
+ /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */
+ export function subscribeBrowserClientSettingsWrites(onChange: () => void): () => void {
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 51e10970..80fbd065 100644
+index 51e10970..1b9aebad 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -1 +1,5 @@
+@@ -1,2 +1,6 @@
 +import {
 +  activeStatusOrder,
 +  sortBySidebarStatus,
 +} from "@t3tools/client-runtime/state/thread-status";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-@@ -564,4 +568,6 @@ function useSidebarThreads(input: {
+ import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
+@@ -309,4 +313,5 @@ import {
+   sidebarFolderRowId,
+ } from "./sidebar/SidebarProjectFolderHeader";
++import { SidebarPet } from "./sidebar/SidebarPet";
+ import {
+   SidebarDragBoundary,
+@@ -563,6 +568,8 @@ function useSidebarThreads(input: {
+   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
    // Folders already separate the work, so boring mode has no Working shelf.
 +  const statusOrder = useClientSettings(activeStatusOrder);
 +  const localVisits = useUiStateStore((s) => (statusOrder ? s.threadLastVisitedAtById : undefined));
@@ -16,7 +65,9 @@ index 51e10970..80fbd065 100644
 -    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
 +    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && !statusOrder && folderGroups === null;
    const inboxReturnsVersion = useSyncExternalStore(
-@@ -615,4 +621,6 @@ function useSidebarThreads(input: {
+     inboxReturns.subscribe,
+@@ -614,6 +621,8 @@ function useSidebarThreads(input: {
+   });
  
 -  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
 -    partition;
@@ -25,46 +76,97 @@ index 51e10970..80fbd065 100644
 +    ? sortBySidebarStatus(partition.activeThreads, statusOrder, folderGroups !== null, localVisits)
 +    : partition.activeThreads;
    // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
-@@ -698,2 +706,4 @@ function useSidebarThreads(input: {
+   const olderSettledShelf = useOlderSettledShelf({
+@@ -697,4 +706,6 @@ function useSidebarThreads(input: {
+   return {
      ...partition,
 +    activeThreads,
 +    autoOrder: statusOrder !== null,
      workingShelfEnabled,
-@@ -1481,2 +1491,3 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     threads,
+@@ -1476,8 +1487,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   );
+ 
++  const petEnabled = useClientSettings((s) => s.sidebarPetEnabled);
+   const {
+     pinnedThreads,
+     draggableThreadKeys,
      activeThreads,
 +    autoOrder,
      workingThreads,
-@@ -2686,2 +2697,3 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     snoozedThreads,
+@@ -2685,4 +2698,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
      if (target === null) return null;
 +    if (autoOrder && target.section === "active") return null;
      const outline = groupOutlines.get(activeKey);
+     if (outline) {
+@@ -4206,4 +4220,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                       />,
+                     ];
++                    const pet = <SidebarPet key="sidebar-pet" threads={visibleThreads} />;
++                    const petBefore = !petEnabled
++                      ? null
++                      : workingThreads.length > 0
++                        ? "working"
++                        : snoozedThreads.length > 0
++                          ? "snoozed"
++                          : "settled";
+                     for (const item of sidebarListItems) {
+                       if (item.kind === "group") {
+@@ -4396,4 +4418,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           break;
+                         case "working-header":
++                          if (petBefore === "working") items.push(pet);
+                           items.push(
+                             <SidebarSectionHeader
+@@ -4411,4 +4434,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           break;
+                         case "snoozed-header":
++                          if (petBefore === "snoozed") items.push(pet);
+                           items.push(
+                             <SidebarSectionHeader
+@@ -4426,4 +4450,5 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           break;
+                         case "settled-header":
++                          if (petBefore === "settled") items.push(pet);
+                           items.push(
+                             <SidebarSectionHeader
 diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
-index 7cb7dc2b..786f5301 100644
+index 7cb7dc2b..0285f6c1 100644
 --- a/apps/web/src/components/settings/SettingsPanels.tsx
 +++ b/apps/web/src/components/settings/SettingsPanels.tsx
-@@ -1 +1,6 @@
+@@ -1,2 +1,7 @@
 +import {
 +  orderHint,
 +  sidebarOrderOptions,
 +  sidebarStatusOptions,
 +} from "@t3tools/client-runtime/state/thread-status";
  import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
-@@ -543,2 +548,5 @@ export function useSettingsRestore(onRestored?: () => void) {
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+@@ -542,4 +547,7 @@ export function useSettingsRestore(onRestored?: () => void) {
+       ? [gt`Project order`]
        : []),
 +    ...(settings.sidebarOrderMode !== "legacy" || settings.sidebarStatusOrder !== "cwi"
 +      ? [gt`Thread order`]
 +      : []),
      ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
-@@ -761,2 +769,4 @@ export function useSettingsRestore(onRestored?: () => void) {
+       ? [gt`Working section`]
+@@ -760,4 +768,6 @@ export function useSettingsRestore(onRestored?: () => void) {
+       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
        sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
 +      sidebarOrderMode: "legacy",
 +      sidebarStatusOrder: "cwi",
        sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
-@@ -885,2 +895,3 @@ export function GeneralSettingsPanel() {
+       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
+@@ -884,4 +894,5 @@ export function GeneralSettingsPanel() {
+     readLastEnabledProjectGroupingMode(),
    );
 +  const statusOptions = sidebarStatusOptions(m);
    const languageValue = SUPPORTED_LOCALES.includes(settings.language)
-@@ -1026,2 +1037,65 @@ export function GeneralSettingsPanel() {
+     ? settings.language
+@@ -1025,4 +1036,78 @@ export function GeneralSettingsPanel() {
+           }
          />
 +        <SettingsRow
 +          {...setting("thread-order")}
@@ -129,8 +231,21 @@ index 7cb7dc2b..786f5301 100644
 +            </div>
 +          }
 +        />
++        <SettingsRow
++          {...setting("sidebar-pet")}
++          description={gt`A cat lives in the empty space below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
++          control={
++            <Switch
++              checked={settings.sidebarPetEnabled}
++              onCheckedChange={(checked) => updateSettings({ sidebarPetEnabled: Boolean(checked) })}
++              aria-label={gt`Sidebar pet`}
++            />
++          }
++        />
          <SettingsRow
-@@ -1049,3 +1123,6 @@ export function GeneralSettingsPanel() {
+           {...setting("working-shelf")}
+@@ -1048,5 +1133,8 @@ export function GeneralSettingsPanel() {
+           control={
              <Switch
 -              checked={settings.sidebarWorkingShelfEnabled}
 +              disabled={settings.sidebarOrderMode !== "legacy"}
@@ -138,11 +253,13 @@ index 7cb7dc2b..786f5301 100644
 +                settings.sidebarOrderMode === "legacy" && settings.sidebarWorkingShelfEnabled
 +              }
                onCheckedChange={(checked) =>
+                 updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
 diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
-index a00f440c..9c69d0f7 100644
+index a00f440c..5cb6c279 100644
 --- a/apps/web/src/components/settings/settingsSearch.ts
 +++ b/apps/web/src/components/settings/settingsSearch.ts
-@@ -552,2 +552,8 @@ const SETTINGS_SEARCH_ITEMS = [
+@@ -551,4 +551,16 @@ const SETTINGS_SEARCH_ITEMS = [
+     searchTerms: [msg("usage quota rate limit reset recover continue")],
    },
 +  {
 +    id: "thread-order",
@@ -150,18 +267,597 @@ index a00f440c..9c69d0f7 100644
 +    to: "/settings/general",
 +    searchTerms: [msg("sort status dynamic custom legacy completed idle")],
 +  },
++  {
++    id: "sidebar-pet",
++    title: msg("Sidebar pet"),
++    to: "/settings/general",
++    searchTerms: [msg("cat animation fish fun")],
++  },
    {
+     id: "working-shelf",
+diff --git a/apps/web/src/components/sidebar/SidebarPet.tsx b/apps/web/src/components/sidebar/SidebarPet.tsx
+new file mode 100644
+index 00000000..f0bb33f4
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarPet.tsx
+@@ -0,0 +1,121 @@
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
++import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
++import * as Schema from "effect/Schema";
++import { useEffect, useRef } from "react";
++
++import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
++import { useMediaQuery } from "../../hooks/useMediaQuery";
++import { observeResize } from "../../lib/observeResize";
++import {
++  createSidebarPet,
++  PET_ROWS,
++  type PetMood,
++  type SidebarPetEngine,
++} from "./sidebarPetEngine";
++
++const MEALS_KEY = "t3code:sidebar-pet:v1";
++const Meals = Schema.Struct({ day: Schema.String, count: Schema.Number, since: Schema.Number });
++
++function readMeals(): typeof Meals.Type {
++  const today = new Date();
++  const day = today.toDateString();
++  let saved: typeof Meals.Type | null = null;
++  try {
++    saved = getLocalStorageItem(MEALS_KEY, Meals);
++  } catch {
++    // Unreadable progress starts the day over.
++  }
++  const midnight = today.setHours(0, 0, 0, 0);
++  return saved?.day === day
++    ? saved
++    : { day, count: 0, since: Math.max(midnight, saved?.since ?? 0) };
++}
++
++/** Fills the gap below the active threads. Each thread that finishes feeds the cat one fish. */
++export function SidebarPet({ threads }: { readonly threads: readonly EnvironmentThreadShell[] }) {
++  const still = useMediaQuery("(prefers-reduced-motion: reduce)");
++  const hostRef = useRef<HTMLLIElement>(null);
++  const canvasRef = useRef<HTMLCanvasElement>(null);
++  const engineRef = useRef<SidebarPetEngine | null>(null);
++
++  let mood: PetMood = "idle";
++  let workers = 0;
++  for (const thread of threads) {
++    const status = resolveThreadListStatus(thread);
++    if (["approval", "input", "action", "request"].includes(status)) mood = "attention";
++    if (status === "working" || status === "preparing") workers += 1;
++  }
++  if (mood === "idle" && workers > 0) mood = "working";
++
++  const finishedKey = threads
++    .flatMap((thread) =>
++      thread.latestRun?.status === "completed" &&
++      thread.latestRun.completedAt &&
++      thread.source?.latestRunQuiet !== true
++        ? [Date.parse(thread.latestRun.completedAt)]
++        : [],
++    )
++    .join();
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the canvas engine and its timer
++  useEffect(() => {
++    const host = hostRef.current;
++    const canvas = canvasRef.current;
++    if (!host || !canvas) return;
++    const engine = createSidebarPet(canvas, { still });
++    engineRef.current = engine;
++    const fit = () => engine.resize(host.clientWidth, host.clientHeight);
++    fit();
++    engine.setCount(readMeals().count);
++    const unobserve = observeResize(host, fit);
++    return () => {
++      unobserve();
++      engine.dispose();
++      engineRef.current = null;
++    };
++  }, [still]);
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- passes thread state to the canvas engine
++  useEffect(() => {
++    engineRef.current?.setMood(mood, workers);
++  });
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the daily count and feeds the canvas engine
++  useEffect(() => {
++    const meals = readMeals();
++    const fresh = finishedKey
++      .split(",")
++      .map(Number)
++      .filter((finishedAt) => finishedAt > meals.since);
++    if (fresh.length === 0) return;
++    const count = meals.count + fresh.length;
++    try {
++      setLocalStorageItem(MEALS_KEY, { day: meals.day, count, since: Math.max(...fresh) }, Meals);
++    } catch {
++      // The cat still eats when storage is full.
++    }
++    engineRef.current?.setCount(count);
++    engineRef.current?.feed(fresh.length);
++  }, [finishedKey]);
++
++  return (
++    <li
++      ref={hostRef}
++      aria-hidden
++      data-sidebar-pet
++      // List motion slides every row; the cat stays on its ledge, so important styles win over it.
++      className="relative min-h-0 flex-1 list-none transform-none! opacity-100!"
++    >
++      <canvas
++        ref={canvasRef}
++        className="absolute inset-x-0 bottom-0 w-full select-none [image-rendering:pixelated]"
++        style={{ height: PET_ROWS * 3 }}
++        onClick={(event) => {
++          const box = event.currentTarget.getBoundingClientRect();
++          const engine = engineRef.current;
++          if (engine?.hits(event.clientX - box.left, event.clientY - box.top)) engine.pet();
++        }}
++      />
++    </li>
++  );
++}
+diff --git a/apps/web/src/components/sidebar/sidebarPetEngine.ts b/apps/web/src/components/sidebar/sidebarPetEngine.ts
+new file mode 100644
+index 00000000..663946a2
+--- /dev/null
++++ b/apps/web/src/components/sidebar/sidebarPetEngine.ts
+@@ -0,0 +1,407 @@
++/** Pixel cat drawn on a low-resolution canvas. It redraws a few times a second at most, and only when a frame changed. */
++
++export type PetMood = "idle" | "working" | "attention";
++
++export const PET_ROWS = 34;
++const PIXEL = 3;
++const SLEEP_AFTER_MS = 180_000;
++
++const COLORS: Record<string, string> = {
++  K: "#4a2c1b",
++  O: "#f59a42",
++  D: "#cf6d20",
++  C: "#ffe6c7",
++  P: "#f78fa2",
++  B: "#4c8dff",
++  W: "#ffffff",
++  G: "#7d8597",
++  L: "#aeb6c6",
++  Y: "#ffc93c",
++  T: "#5fe0a8",
++};
++
++const HEAD = [
++  ".K..........K.",
++  "KOK........KOK",
++  "KPOK......KOPK",
++  "KOOOKKKKKKOOOK",
++  "KOOOOODDOOOOOK",
++  "KOOOOOOOOOOOOK",
++  "KOOOOOOOOOOOOK",
++  "KOOOOOPPOOOOOK",
++  "KPOOOCCCCOOOPK",
++  ".KOOOOCCOOOOK.",
++  "..KKKKKKKKKK..",
++];
++const SIT = [
++  "..KBBBYYBBBK..",
++  "..KOOOCCOOOK..",
++  ".KOOOCCCCOOOK.",
++  ".KOOOCCCCOOOK.",
++  ".KCCOKCCKOCCK.",
++  ".KKKKKKKKKKKK.",
++];
++const SIDE = [
++  "..KKKKKKKKKKKK.",
++  ".KOODOODOODOOOK",
++  "KOOODOODOODOOOK",
++  "KOOOOOOOOOOOOOK",
++  "KOOCCCCCCCCCOOK",
++  ".KKKKKKKKKKKKK.",
++];
++const LEG = ["KOOK", "KCCK", "KKKK"];
++const TAIL_UP = ["KK..", "KOK.", "KOK.", ".KOK", "..KO"];
++const TAIL_MID = ["....", "KKK.", "KOOK", ".KOO", "..KK"];
++const LAPTOP = [
++  "KKKKKKKKKKKK",
++  "KGGGGGGGGGGK",
++  "KGGGGBBGGGGK",
++  "KGGGGBBGGGGK",
++  "KGGGGGGGGGGK",
++  "KLLLLLLLLLLK",
++];
++const FISH = ["..BBB..B", ".BWBBBBB", "BBBBBBB.", ".BBBBBBB", "..BBB..B"];
++const HEART = [".P.P.", "PPPPP", ".PPP.", "..P.."];
++const BANG = ["YY", "YY", "YY", "..", "YY"];
++const ZED = ["LLLL", "..L.", ".L..", "LLLL"];
++const DIGITS = [
++  ["LLL", "L.L", "L.L", "L.L", "LLL"],
++  [".L.", "LL.", ".L.", ".L.", "LLL"],
++  ["LLL", "..L", "LLL", "L..", "LLL"],
++  ["LLL", "..L", "LLL", "..L", "LLL"],
++  ["L.L", "L.L", "LLL", "..L", "..L"],
++  ["LLL", "L..", "LLL", "..L", "LLL"],
++  ["LLL", "L..", "LLL", "L.L", "LLL"],
++  ["LLL", "..L", ".L.", ".L.", ".L."],
++  ["LLL", "L.L", "LLL", "L.L", "LLL"],
++  ["LLL", "L.L", "LLL", "..L", "LLL"],
++];
++
++interface Particle {
++  x: number;
++  y: number;
++  vx: number;
++  vy: number;
++  life: number;
++  readonly gravity: number;
++  readonly art: readonly string[];
++}
++
++type Act = "sit" | "walk" | "sleep" | "leap";
++
++export interface SidebarPetEngine {
++  setMood(mood: PetMood, workers: number): void;
++  setCount(count: number): void;
++  feed(count: number): void;
++  pet(): void;
++  /** Hides and stops the cat when the gap is too short for it. */
++  resize(cssWidth: number, cssHeight: number): void;
++  hits(cssX: number, cssY: number): boolean;
++  dispose(): void;
++}
++
++export function createSidebarPet(
++  canvas: HTMLCanvasElement,
++  options: { readonly still: boolean; readonly random?: () => number },
++): SidebarPetEngine {
++  const random = options.random ?? Math.random;
++  const context = canvas.getContext("2d")!;
++  let columns = 80;
++  let x = 30;
++  let target = 30;
++  let facing = 1;
++  let act: Act = "sit";
++  let mood: PetMood = "idle";
++  let workers = 0;
++  let count = 0;
++  let step = 0;
++  let leap = 0;
++  let happyUntil = 0;
++  let blinkUntil = 0;
++  let nextBlink = 0;
++  let nextIdea = 0;
++  let lastEvent = performance.now();
++  let fish: { x: number; y: number } | null = null;
++  let meals = 0;
++  let particles: Particle[] = [];
++  let timer: number | undefined;
++  let lastFrame = "";
++  let shown = true;
++
++  const paint = (art: readonly string[], left: number, top: number, flip = false) => {
++    for (let row = 0; row < art.length; row += 1) {
++      const line = art[row]!;
++      for (let column = 0; column < line.length; column += 1) {
++        const color = COLORS[line[flip ? line.length - 1 - column : column]!];
++        if (color === undefined) continue;
++        context.fillStyle = color;
++        context.fillRect(Math.round(left) + column, Math.round(top) + row, 1, 1);
++      }
++    }
++  };
++
++  const eyes = (left: number, top: number, closed: boolean, happy: boolean) => {
++    context.fillStyle = "#2b1710";
++    for (const eye of [left + 3, left + 9]) {
++      if (happy) {
++        context.fillRect(eye, top + 6, 2, 1);
++        context.fillRect(eye - 1, top + 7, 1, 1);
++        context.fillRect(eye + 2, top + 7, 1, 1);
++      } else if (closed) {
++        context.fillRect(eye, top + 7, 2, 1);
++      } else {
++        context.fillRect(eye, top + 5, 2, 3);
++        context.fillStyle = "#ffffff";
++        context.fillRect(eye + 1, top + 5, 1, 1);
++        context.fillStyle = "#2b1710";
++      }
++    }
++  };
++
++  const burst = (
++    left: number,
++    top: number,
++    arts: readonly (readonly string[])[],
++    amount: number,
++  ) => {
++    if (options.still) return;
++    for (let index = 0; index < amount; index += 1) {
++      particles.push({
++        x: left,
++        y: top,
++        vx: (random() - 0.5) * 5,
++        vy: -1.2 - random() * 2.2,
++        life: 9 + Math.floor(random() * 6),
++        gravity: 0.35,
++        art: arts[index % arts.length]!,
++      });
++    }
++  };
++
++  const draw = (now: number) => {
++    const happy = now < happyUntil;
++    const blink = now < blinkUntil;
++    const rise = act === "leap" ? Math.round(Math.sin((leap / 8) * Math.PI) * 9) : 0;
++    const frame = [
++      columns,
++      Math.round(x),
++      facing,
++      act,
++      mood,
++      count,
++      step,
++      rise,
++      happy,
++      blink,
++      fish && Math.round(fish.y),
++      particles.length > 0 ? now : 0,
++    ].join();
++    if (frame === lastFrame) return;
++    lastFrame = frame;
++    context.clearRect(0, 0, columns, PET_ROWS);
++
++    if (count > 0) {
++      const digits = String(count);
++      const left = columns - 11 - digits.length * 4;
++      paint(FISH, left, 1);
++      Array.from(digits, (digit, index) => paint(DIGITS[Number(digit)]!, left + 10 + index * 4, 1));
++    }
++
++    const left = Math.round(x);
++    if (act === "walk" || act === "sleep") {
++      const asleep = act === "sleep";
++      const flip = facing < 0;
++      const at = (offset: number, width: number) =>
++        flip ? left + 22 - offset - width : left + offset;
++      const bodyTop = PET_ROWS - (asleep ? 6 : 8);
++      const lift = step % 2;
++      if (!asleep) {
++        paint(LEG, at(2, 4), PET_ROWS - 3 - lift, flip);
++        paint(LEG, at(7, 4), PET_ROWS - 4 + lift, flip);
++        paint(LEG, at(11, 4), PET_ROWS - 3 - lift, flip);
++        paint(lift ? TAIL_UP : TAIL_MID, at(-2, 4), bodyTop - 3, flip);
++      }
++      paint(SIDE, at(0, 15), bodyTop, flip);
++      const headTop = asleep ? PET_ROWS - 11 : PET_ROWS - 16 + lift;
++      paint(HEAD, at(8, 14), headTop, flip);
++      eyes(at(8, 14), headTop, asleep || blink, happy);
++      if (asleep && !options.still) {
++        const drift = step % 4;
++        if (drift > 0) paint(ZED, at(21, 4) + drift * facing, headTop - 1 - drift * 2);
++      }
++    } else {
++      const top = PET_ROWS - 17 - rise;
++      paint(step % 2 ? TAIL_UP : TAIL_MID, left + 11, top + 11, true);
++      paint(SIT, left, top + 11);
++      const nod = mood === "working" && act === "sit" && step % 4 === 1 ? 1 : 0;
++      paint(HEAD, left, top + nod);
++      eyes(left, top + nod, blink, happy || act === "leap");
++      if (mood === "working" && act === "sit") {
++        paint(LAPTOP, left + 1, top + 11);
++        paint(["KK", "CC"], left + 2, top + 9 + (step % 2));
++        paint(["KK", "CC"], left + 10, top + 10 - (step % 2));
++      }
++      if (mood === "attention" && act === "sit") paint(BANG, left + 16, top + (step % 2));
++    }
++    if (fish) paint(FISH, fish.x, fish.y);
++    for (const particle of particles) paint(particle.art, particle.x, particle.y);
++  };
++
++  const walkTo = (column: number) => {
++    target = Math.max(2, Math.min(columns - 24, column));
++    if (Math.abs(target - x) < 3) return;
++    facing = target > x ? 1 : -1;
++    act = "walk";
++  };
++
++  const serve = () => {
++    if (options.still || meals === 0 || fish) return;
++    meals -= 1;
++    lastEvent = performance.now();
++    act = "sit";
++    fish = { x: x + 3, y: -5 };
++  };
++
++  const advance = (now: number): number => {
++    step = (step + 1) % 1000;
++    if (now > nextBlink) {
++      blinkUntil = now + 160;
++      nextBlink = now + 2500 + random() * 4000;
++    }
++    particles = particles.filter((particle) => (particle.life -= 1) > 0);
++    for (const particle of particles) {
++      particle.x += particle.vx;
++      particle.y += particle.vy;
++      particle.vy += particle.gravity;
++    }
++    if (fish) {
++      fish.y += 2;
++      if (fish.y > PET_ROWS - 27 && act !== "leap") {
++        act = "leap";
++        leap = 0;
++      }
++      if (act === "leap" && leap >= 3) {
++        burst(fish.x + 4, fish.y, [["Y"], ["B"], ["T"], ["P"], HEART], 16);
++        fish = null;
++        happyUntil = now + 2200;
++      }
++    }
++    if (act === "leap") {
++      leap += 1;
++      if (leap >= 8) {
++        act = "sit";
++        nextIdea = now + 2500;
++        serve();
++      }
++      return 90;
++    }
++    if (act === "walk") {
++      x += facing * 1.5;
++      if ((target - x) * facing <= 0) {
++        x = target;
++        act = "sit";
++        nextIdea = now + 5000 + random() * 9000;
++      }
++      return 120;
++    }
++    if (fish || particles.length > 0) return 90;
++    if (mood === "working") {
++      if (random() < 0.12) {
++        particles.push({
++          x: x + 6,
++          y: PET_ROWS - 7,
++          vx: (random() - 0.5) * 1.6,
++          vy: -1.4,
++          life: 8,
++          gravity: 0,
++          art: random() < 0.5 ? ["T"] : ["B"],
++        });
++      }
++      return workers > 2 ? 200 : 300;
++    }
++    if (mood === "attention") return 500;
++    if (act === "sleep") return 1400;
++    if (now - lastEvent > SLEEP_AFTER_MS) {
++      act = "sleep";
++      return 1400;
++    }
++    if (now > nextIdea) {
++      nextIdea = now + 5000 + random() * 9000;
++      if (random() < 0.6) walkTo(2 + random() * Math.max(0, columns - 26));
++    }
++    return now < blinkUntil ? 170 : 900;
++  };
++
++  const tick = () => {
++    window.clearTimeout(timer);
++    timer = undefined;
++    if (!shown) return;
++    const now = performance.now();
++    const delay = advance(now);
++    draw(now);
++    if (!options.still && !document.hidden) timer = window.setTimeout(tick, delay);
++  };
++  const wake = () => {
++    window.clearTimeout(timer);
++    if (options.still) draw(performance.now());
++    else if (!document.hidden) tick();
++  };
++  document.addEventListener("visibilitychange", wake);
++  wake();
++
++  return {
++    setMood(next, nextWorkers) {
++      workers = nextWorkers;
++      if (next === mood) return;
++      mood = next;
++      lastEvent = performance.now();
++      if (act !== "leap") act = "sit";
++      wake();
++    },
++    setCount(next) {
++      count = next;
++      wake();
++    },
++    feed(amount) {
++      meals = Math.min(5, meals + amount);
++      serve();
++      wake();
++    },
++    pet() {
++      const now = performance.now();
++      lastEvent = now;
++      happyUntil = now + 1500;
++      if (!options.still && !fish) {
++        act = "leap";
++        leap = 0;
++        burst(x + 5, PET_ROWS - 26, [HEART], 4);
++      }
++      wake();
++    },
++    resize(cssWidth, cssHeight) {
++      const fits = cssHeight >= (PET_ROWS + 3) * PIXEL;
++      if (fits !== shown) {
++        shown = fits;
++        canvas.style.display = fits ? "block" : "none";
++        wake();
++      }
++      const next = Math.max(30, Math.floor(cssWidth / PIXEL));
++      if (next === columns && canvas.width === next) return;
++      columns = next;
++      canvas.width = next;
++      canvas.height = PET_ROWS;
++      x = Math.max(2, Math.min(columns - 24, x));
++      target = x;
++      lastFrame = "";
++      draw(performance.now());
++    },
++    hits(cssX, cssY) {
++      const column = cssX / PIXEL;
++      return column >= x - 2 && column <= x + 23 && cssY / PIXEL >= PET_ROWS - 19;
++    },
++    dispose() {
++      window.clearTimeout(timer);
++      document.removeEventListener("visibilitychange", wake);
++    },
++  };
++}
+diff --git a/apps/web/src/localApi.ts b/apps/web/src/localApi.ts
+index a717f1fa..151cecd6 100644
+--- a/apps/web/src/localApi.ts
++++ b/apps/web/src/localApi.ts
+@@ -10,5 +10,10 @@ import { isWebUrl } from "@t3tools/shared/url";
+ import { requestConfirmDialog } from "./confirmDialog";
+ import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
+-import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
++import {
++  readBrowserClientSettings,
++  withForkSettings,
++  writeBrowserClientSettings,
++  writeForkSettings,
++} from "./clientPersistenceStorage";
+ 
+ let cachedApi: LocalApi | undefined;
+@@ -79,5 +84,5 @@ export function createLocalApi(): LocalApi {
+       getClientSettings: async () => {
+         if (window.desktopBridge) {
+-          return window.desktopBridge.getClientSettings();
++          return withForkSettings(await window.desktopBridge.getClientSettings());
+         }
+         return readBrowserClientSettings();
+@@ -85,4 +90,5 @@ export function createLocalApi(): LocalApi {
+       setClientSettings: async (settings) => {
+         if (window.desktopBridge) {
++          writeForkSettings(settings);
+           return window.desktopBridge.setClientSettings(settings);
+         }
 diff --git a/packages/client-runtime/src/state/threadStatus.ts b/packages/client-runtime/src/state/threadStatus.ts
-index 7ef97a66..683cad6b 100644
+index 7ef97a66..e992716a 100644
 --- a/packages/client-runtime/src/state/threadStatus.ts
 +++ b/packages/client-runtime/src/state/threadStatus.ts
-@@ -1 +1,5 @@
+@@ -1,2 +1,7 @@
 +import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/settings";
 +import { msg, type M } from "gt-i18n";
 +import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 +import { adjacentGroupMembers } from "./threadGroups.ts";
++import { resolveThreadActivityTimestamp } from "./threadSort.ts";
  import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
-@@ -144 +148,71 @@ export function shouldRecedeThreadListRow(input: {
+ import { hasUnseenRunFailure } from "./threadSettled.ts";
+@@ -143,2 +148,76 @@ export function shouldRecedeThreadListRow(input: {
+   return false;
  }
 +
 +export const orderHint = msg(
@@ -183,7 +879,7 @@ index 7ef97a66..683cad6b 100644
 +  }));
 +}
 +
-+// Rank once per row. Streaming updates leave same-status rows in their original order.
++// Latest activity leads each status, so a row stays where its last run left it. Streaming moves nothing.
 +export function sortBySidebarStatus(
 +  threads: readonly EnvironmentThreadShell[],
 +  order: SidebarStatusOrder,
@@ -215,7 +911,11 @@ index 7ef97a66..683cad6b 100644
 +              status === "reconnecting"
 +            ? order.indexOf("i")
 +            : -1;
-+    const time = completed ? Date.parse(row.latestRun?.completedAt ?? "") : undefined;
++    // A silent scheduled check is not activity.
++    const activity = row.source?.latestRunQuiet
++      ? row.latestUserMessageAt
++      : resolveThreadActivityTimestamp(row);
++    const time = Date.parse(activity ?? "");
 +    return { thread, rank, time: time || 0 };
 +  });
 +  ranked.sort((a, b) => a.rank - b.rank || b.time - a.time);
@@ -234,10 +934,11 @@ index 7ef97a66..683cad6b 100644
 +      : null;
 +}
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index b71087de..98889df6 100644
+index b71087de..9e3dfd2b 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -97,2 +97,7 @@ export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "upda
+@@ -96,4 +96,9 @@ export type SidebarProjectSortOrder = typeof SidebarProjectSortOrder.Type;
+ export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "updated_at";
  
 +export const SidebarOrderMode = Schema.Literals(["legacy", "dynamic", "custom"]);
 +export type SidebarOrderMode = typeof SidebarOrderMode.Type;
@@ -245,7 +946,9 @@ index b71087de..98889df6 100644
 +export type SidebarStatusOrder = typeof SidebarStatusOrder.Type;
 +
  export const SidebarThreadSortOrder = Schema.Literals(["updated_at", "created_at"]);
-@@ -645,2 +650,8 @@ export const ClientSettingsSchema = Schema.Struct({
+ export type SidebarThreadSortOrder = typeof SidebarThreadSortOrder.Type;
+@@ -644,4 +649,11 @@ export const ClientSettingsSchema = Schema.Struct({
+   // When `sidebarRowLayout` last changed here or by an agent; only newer agent sets apply.
    sidebarRowLayoutSetAt: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
 +  sidebarOrderMode: SidebarOrderMode.pipe(
 +    Schema.withDecodingDefault(Effect.succeed("legacy" as const)),
@@ -253,4 +956,6 @@ index b71087de..98889df6 100644
 +  sidebarStatusOrder: SidebarStatusOrder.pipe(
 +    Schema.withDecodingDefault(Effect.succeed("cwi" as const)),
 +  ),
++  sidebarPetEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
    sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+   sidebarThreadGroupTint: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
