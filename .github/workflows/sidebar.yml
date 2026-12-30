@@ -34,6 +34,7 @@ jobs:
         working-directory: source
         env:
           T3CODE_WEB_SOURCEMAP: '0'
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           python3 ../pipeline/prepare.py
@@ -42,6 +43,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-fund --no-audit "$manager"
           "$RUNNER_TEMP/tools/node_modules/.bin/pnpm" --filter @t3tools/web... --filter @t3tools/monorepo --filter @t3tools/scripts install --frozen-lockfile --ignore-scripts
           git rev-parse HEAD > "$RUNNER_TEMP/revision"
+          # Upstream bumps package.json after tagging, so name the release explicitly.
+          export APP_VERSION="${RELEASE_TAG#v}"
           cd apps/web
           node_modules/.bin/vp build
           test -s dist/index.html
