@@ -1,3 +1,8 @@
+import {
+  orderHint,
+  sidebarOrderOptions,
+  sidebarStatusOptions,
+} from "@t3tools/client-runtime/state/thread-status";
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -541,6 +546,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? [gt`Project order`]
       : []),
+    ...(settings.sidebarOrderMode !== "legacy" || settings.sidebarStatusOrder !== "cwi"
+      ? [gt`Thread order`]
+      : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt`Working section`]
       : []),
@@ -759,6 +767,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      sidebarOrderMode: "legacy",
+      sidebarStatusOrder: "cwi",
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
@@ -883,6 +893,7 @@ export function GeneralSettingsPanel() {
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
+  const statusOptions = sidebarStatusOptions(m);
   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
     ? settings.language
     : SYSTEM_LANGUAGE;
@@ -1025,6 +1036,69 @@ export function GeneralSettingsPanel() {
           }
         />
         <SettingsRow
+          {...setting("thread-order")}
+          description={m(orderHint)}
+          resetAction={
+            settings.sidebarOrderMode !== "legacy" || settings.sidebarStatusOrder !== "cwi" ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset thread order`}
+                onClick={() =>
+                  updateSettings({ sidebarOrderMode: "legacy", sidebarStatusOrder: "cwi" })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Select
+                value={settings.sidebarOrderMode}
+                onValueChange={(id) => {
+                  const choice = sidebarOrderOptions.find((item) => item.id === id);
+                  if (choice) updateSettings({ sidebarOrderMode: choice.id });
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt`Thread order`}>
+                  <SelectValue>
+                    {m(
+                      sidebarOrderOptions.find((item) => item.id === settings.sidebarOrderMode)!
+                        .title,
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end">
+                  {sidebarOrderOptions.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {m(item.title)}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+              {settings.sidebarOrderMode === "custom" && (
+                <Select
+                  value={settings.sidebarStatusOrder}
+                  onValueChange={(id) => {
+                    const choice = statusOptions.find((item) => item.id === id);
+                    if (choice) updateSettings({ sidebarStatusOrder: choice.id });
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label={gt`Status order`}>
+                    <SelectValue>
+                      {statusOptions.find((item) => item.id === settings.sidebarStatusOrder)?.title}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup align="end">
+                    {statusOptions.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.title}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              )}
+            </div>
+          }
+        />
+        <SettingsRow
           {...setting("working-shelf")}
           description={
             <T>
@@ -1047,7 +1121,10 @@ export function GeneralSettingsPanel() {
           }
           control={
             <Switch
-              checked={settings.sidebarWorkingShelfEnabled}
+              disabled={settings.sidebarOrderMode !== "legacy"}
+              checked={
+                settings.sidebarOrderMode === "legacy" && settings.sidebarWorkingShelfEnabled
+              }
               onCheckedChange={(checked) =>
                 updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
               }
