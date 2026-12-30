@@ -45,6 +45,12 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
+### Thread order
+
+Choose **Thread order** in Sidebar settings on each device. **Legacy** keeps manual ordering and your Working section preference. **Dynamic** puts unread completions first, newest first, followed by working and idle threads. Opening a result clears its Completed status. **Custom** lets you choose any order of those three statuses and remembers it when you switch modes.
+
+Requests and errors stay above those statuses. Automatic ordering keeps working threads in Active and pauses manual Active ordering. Pinned, Snoozed and Settled keep their own order. Groups stay together, and project folders sort their contents independently.
+
 ### Working section (beta)
 
 Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.

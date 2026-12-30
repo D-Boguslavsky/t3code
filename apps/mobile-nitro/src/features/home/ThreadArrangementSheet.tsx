@@ -1,3 +1,5 @@
+import { activeStatusOrder } from "@t3tools/client-runtime/state/thread-status";
+import { sortBySidebarStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -221,6 +223,7 @@ export function ThreadArrangementSheet() {
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const pendingOrder = useAtomValue(pendingThreadOrderAtom);
   const dropBusy = useAtomValue(threadDropBusyAtom);
+  const statusOrder = useAtomValue(preferencesAtom, activeStatusOrder);
   const workingShelfEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.workingShelfEnabled);
   const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
   const now = useThreadListNow(threads);
@@ -257,15 +260,21 @@ export function ThreadArrangementSheet() {
       pinned: adjacentGroupMembers([...pinned, ...followers]),
       arrangeablePinned: pinned,
       followers,
-      active: boringSidebarEnabled
-        ? sortWorkingThreadsBySend(active)
-        : workingShelfEnabled
-          ? sortInboxThreadsByReturn(active, threadListInboxReturns.returnedAt, threads)
-          : active,
+      active: statusOrder
+        ? sortBySidebarStatus(
+            boringSidebarEnabled ? sortWorkingThreadsBySend(active) : active,
+            statusOrder,
+            boringSidebarEnabled,
+          )
+        : boringSidebarEnabled
+          ? sortWorkingThreadsBySend(active)
+          : workingShelfEnabled
+            ? sortInboxThreadsByReturn(active, threadListInboxReturns.returnedAt, threads)
+            : active,
       snoozed: parked.filter((thread) => effectiveSnoozed(thread, { now })),
       settled: sortSettledThreads(parked.filter((thread) => !effectiveSnoozed(thread, { now }))),
     };
-  }, [threads, now, pendingOrder, workingShelfEnabled, boringSidebarEnabled]);
+  }, [threads, now, pendingOrder, statusOrder, workingShelfEnabled, boringSidebarEnabled]);
 
   const { isListed: isListedSettled, unloadedCount: countUnloadedSettled } = olderSettledShelf;
   const listedSettled = useMemo(
@@ -275,7 +284,7 @@ export function ThreadArrangementSheet() {
   const olderSettledFailed = useOlderSettledShelfGrowth(olderSettledShelf, listedSettled);
   const visibleSettled = listedSettled.slice(0, settledVisibleCount);
   const settledCount = sections.settled.length + countUnloadedSettled(threads);
-  const activeAutoSorted = workingShelfEnabled || boringSidebarEnabled;
+  const activeAutoSorted = !!statusOrder || workingShelfEnabled || boringSidebarEnabled;
 
   const planners = useMemo(() => {
     const planner = (section: "pinned" | "active") => {
@@ -463,7 +472,8 @@ export function ThreadArrangementSheet() {
           keys: visiblePreview?.orderKeys ?? new Map(),
           now,
           boringSidebarEnabled,
-          workingShelfEnabled,
+          statusOrder,
+          workingShelfEnabled: !statusOrder && workingShelfEnabled,
           returnedAt: threadListInboxReturns.returnedAt,
           headerHeight: HEADER_HEIGHT,
           rowHeight: ROW_HEIGHT,

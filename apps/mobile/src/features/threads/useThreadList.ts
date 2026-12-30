@@ -180,6 +180,7 @@ export function useThreadList(input: {
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
   readonly toggledGroupKeys?: ReadonlySet<string>;
+  readonly statusOrder?: LayoutInput["statusOrder"];
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
@@ -190,7 +191,8 @@ export function useThreadList(input: {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
+  const activeReorderDisabled =
+    !!input.statusOrder || workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -302,6 +304,7 @@ export function useThreadList(input: {
         queuedThreadKeys: input.queuedThreadKeys,
         settledLimit: input.settledLimit,
         now: layoutTime,
+        statusOrder: input.statusOrder,
         workingShelfEnabled,
         workingShelfExpanded: input.workingShelfExpanded,
         projectFolders,
@@ -336,6 +339,7 @@ export function useThreadList(input: {
       input.queuedThreadKeys,
       input.settledLimit,
       layoutTime,
+      input.statusOrder,
       workingShelfEnabled,
       input.workingShelfExpanded,
       projectFolders,

@@ -95,6 +95,11 @@ export const SidebarProjectSortOrder = Schema.Literals(["updated_at", "created_a
 export type SidebarProjectSortOrder = typeof SidebarProjectSortOrder.Type;
 export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "updated_at";
 
+export const SidebarOrderMode = Schema.Literals(["legacy", "dynamic", "custom"]);
+export type SidebarOrderMode = typeof SidebarOrderMode.Type;
+export const SidebarStatusOrder = Schema.Literals(["cwi", "ciw", "wci", "wic", "icw", "iwc"]);
+export type SidebarStatusOrder = typeof SidebarStatusOrder.Type;
+
 export const SidebarThreadSortOrder = Schema.Literals(["updated_at", "created_at"]);
 export type SidebarThreadSortOrder = typeof SidebarThreadSortOrder.Type;
 const DEFAULT_SIDEBAR_THREAD_SORT_ORDER: SidebarThreadSortOrder = "updated_at";
@@ -647,6 +652,12 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   // When `sidebarRowLayout` last changed here or by an agent; only newer agent sets apply.
   sidebarRowLayoutSetAt: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  sidebarOrderMode: SidebarOrderMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("legacy" as const)),
+  ),
+  sidebarStatusOrder: SidebarStatusOrder.pipe(
+    Schema.withDecodingDefault(Effect.succeed("cwi" as const)),
+  ),
   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarProjectGroupingMode: SidebarProjectGroupingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE)),

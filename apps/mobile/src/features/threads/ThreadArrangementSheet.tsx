@@ -1,3 +1,4 @@
+import { sortBySidebarStatus } from "@t3tools/client-runtime/state/thread-status";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -206,7 +207,8 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
   useLiveThreadRows();
   const holdingRows = useAtomValue(steadyShellsHoldingAtom);
   const { moveThread } = useThreadListActions();
-  const { workingShelfEnabled, boringSidebarEnabled } = useThreadListShelfPreferences();
+  const { statusOrder, workingShelfEnabled, boringSidebarEnabled } =
+    useThreadListShelfPreferences();
   const now = useThreadListNow(threads);
   const [expanded, setExpanded] = useState({ snoozed: false, settled: false });
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
@@ -237,20 +239,34 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       pinned: adjacentGroupMembers([...pinned, ...followers]),
       arrangeablePinned: pinned,
       followers,
-      active: boringSidebarEnabled
-        ? sortWorkingThreadsBySend(active)
-        : workingShelfEnabled
-          ? sortInboxThreadsByReturn(active, threadListInboxReturns.returnedAt, threads)
-          : active,
+      active: statusOrder
+        ? sortBySidebarStatus(
+            boringSidebarEnabled ? sortWorkingThreadsBySend(active) : active,
+            statusOrder,
+            boringSidebarEnabled,
+          )
+        : boringSidebarEnabled
+          ? sortWorkingThreadsBySend(active)
+          : workingShelfEnabled
+            ? sortInboxThreadsByReturn(active, threadListInboxReturns.returnedAt, threads)
+            : active,
       snoozed: parked.filter((thread) => effectiveSnoozed(thread, { now })),
       settled: sortSettledThreads(parked.filter((thread) => !effectiveSnoozed(thread, { now }))),
     };
-  }, [threads, now, queuedThreadKeys, pendingOrder, workingShelfEnabled, boringSidebarEnabled]);
+  }, [
+    threads,
+    now,
+    queuedThreadKeys,
+    pendingOrder,
+    statusOrder,
+    workingShelfEnabled,
+    boringSidebarEnabled,
+  ]);
   const listedSettled = sections.settled.filter(olderSettledShelf.isListed);
   const olderSettledFailed = useOlderSettledShelfGrowth(olderSettledShelf, listedSettled);
   const visibleSettled = listedSettled.slice(0, settledVisibleCount);
   const settledCount = sections.settled.length + olderSettledShelf.unloadedCount(threads);
-  const activeAutoSorted = workingShelfEnabled || boringSidebarEnabled;
+  const activeAutoSorted = !!statusOrder || workingShelfEnabled || boringSidebarEnabled;
   const planners = useMemo(() => {
     const planner = (section: "pinned" | "active") =>
       createThreadMovePlanner({
@@ -453,7 +469,8 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
           keys: visiblePreview?.orderKeys ?? new Map(),
           now,
           boringSidebarEnabled,
-          workingShelfEnabled,
+          statusOrder,
+          workingShelfEnabled: !statusOrder && workingShelfEnabled,
           returnedAt: threadListInboxReturns.returnedAt,
           headerHeight,
           rowHeight,

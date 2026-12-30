@@ -1,3 +1,8 @@
+import {
+  orderHint,
+  sidebarOrderOptions,
+  sidebarStatusOptions,
+} from "@t3tools/client-runtime/state/thread-status";
 import { useAtomValue } from "@effect/atom-react";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
@@ -131,17 +136,37 @@ export function GeneralScreen() {
       </GroupedSection>
       <GroupedSection
         title={m(msg("Sidebar"))}
-        footer={m(
-          msg(
-            "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
-          ),
-        )}
+        footer={
+          preferences.sidebarOrderMode !== "legacy"
+            ? m(orderHint)
+            : m(
+                msg(
+                  "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+                ),
+              )
+        }
       >
-        <ToggleRow
-          title={m(msg("Working section"))}
-          value={preferences.workingShelfEnabled}
-          onChange={(workingShelfEnabled) => void savePreferences({ workingShelfEnabled })}
+        <ChoiceMenuRow
+          label={m(msg("Thread order"))}
+          options={sidebarOrderOptions}
+          selected={preferences.sidebarOrderMode}
+          onSelect={(sidebarOrderMode) => void savePreferences({ sidebarOrderMode })}
         />
+        {preferences.sidebarOrderMode === "custom" && (
+          <ChoiceMenuRow
+            label={m(msg("Status order"))}
+            options={sidebarStatusOptions(m)}
+            selected={preferences.sidebarStatusOrder}
+            onSelect={(sidebarStatusOrder) => void savePreferences({ sidebarStatusOrder })}
+          />
+        )}
+        {preferences.sidebarOrderMode === "legacy" && (
+          <ToggleRow
+            title={m(msg("Working section"))}
+            value={preferences.workingShelfEnabled}
+            onChange={(workingShelfEnabled) => void savePreferences({ workingShelfEnabled })}
+          />
+        )}
       </GroupedSection>
       <GroupedSection
         footer={m(

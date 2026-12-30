@@ -1,3 +1,4 @@
+import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/settings";
 import {
   DEFAULT_THREAD_SWIPES,
   ThreadSwipePreferences,
@@ -286,6 +287,8 @@ const Preferences = Schema.Struct({
   pullRequestNewestFirst: Schema.Boolean,
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
+  sidebarOrderMode: SidebarOrderMode,
+  sidebarStatusOrder: SidebarStatusOrder,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
   foldBackgroundUpdates: Schema.Boolean,
@@ -370,6 +373,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestNewestFirst: true,
   pullRequestSavedViews: [],
   issueSavedViews: [],
+  sidebarOrderMode: "legacy",
+  sidebarStatusOrder: "cwi",
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   foldBackgroundUpdates: false,
@@ -562,6 +567,12 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
         ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
         : DEFAULT_PREFERENCES.issueSavedViews,
+    sidebarOrderMode: cachedSchemaIs(SidebarOrderMode)(record.sidebarOrderMode)
+      ? record.sidebarOrderMode
+      : "legacy",
+    sidebarStatusOrder: cachedSchemaIs(SidebarStatusOrder)(record.sidebarStatusOrder)
+      ? record.sidebarStatusOrder
+      : "cwi",
     workingShelfEnabled: boolOr(
       record.workingShelfEnabled,
       DEFAULT_PREFERENCES.workingShelfEnabled,

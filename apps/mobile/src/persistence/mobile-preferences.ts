@@ -1,3 +1,4 @@
+import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/settings";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
@@ -208,6 +209,8 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** When `threadRowLayout` was last set here or by an agent; only newer agent sets apply. */
   readonly threadRowLayoutSetAt?: string;
+  readonly sidebarOrderMode?: SidebarOrderMode;
+  readonly sidebarStatusOrder?: SidebarStatusOrder;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
   readonly foldBackgroundUpdates?: boolean;
@@ -336,6 +339,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadSwipes?: ThreadSwipePreferences;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     threadRowLayoutSetAt?: string;
+    sidebarOrderMode?: SidebarOrderMode;
+    sidebarStatusOrder?: SidebarStatusOrder;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
     foldBackgroundUpdates?: boolean;
@@ -545,6 +550,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadRowLayoutSetAt === "string") {
     preferences.threadRowLayoutSetAt = parsed.threadRowLayoutSetAt;
   }
+  if (Schema.is(SidebarOrderMode)(parsed.sidebarOrderMode))
+    preferences.sidebarOrderMode = parsed.sidebarOrderMode;
+  if (Schema.is(SidebarStatusOrder)(parsed.sidebarStatusOrder))
+    preferences.sidebarStatusOrder = parsed.sidebarStatusOrder;
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }

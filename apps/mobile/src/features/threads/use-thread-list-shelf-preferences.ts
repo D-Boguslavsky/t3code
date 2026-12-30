@@ -1,3 +1,4 @@
+import { activeStatusOrder } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomValue } from "@effect/atom-react";
 import { toggleThreadGroupCollapse } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListGroupHeading } from "@t3tools/client-runtime/state/thread-list";
@@ -15,7 +16,9 @@ export function useThreadListShelfPreferences() {
     loaded && preferencesResult.value.threadListSnoozedShelfExpanded === true;
   const settledShelfExpanded =
     loaded && preferencesResult.value.threadListSettledShelfExpanded === true;
-  const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
+  const statusOrder = loaded ? activeStatusOrder(preferencesResult.value) : null;
+  const workingShelfEnabled =
+    loaded && !statusOrder && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
   const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
@@ -82,6 +85,7 @@ export function useThreadListShelfPreferences() {
     loaded,
     settledShelfExpanded,
     snoozedShelfExpanded,
+    statusOrder,
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,

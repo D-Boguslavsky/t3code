@@ -1,3 +1,5 @@
+import type { SidebarStatusOrder } from "@t3tools/contracts/settings";
+import { sortBySidebarStatus } from "./threadStatus.ts";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg, type M } from "gt-i18n";
 
@@ -338,6 +340,7 @@ export function threadArrangementPreviewTops(input: {
   readonly keys: ReadonlyMap<string, string>;
   readonly now: string;
   readonly boringSidebarEnabled: boolean;
+  readonly statusOrder?: SidebarStatusOrder | null;
   readonly workingShelfEnabled: boolean;
   readonly returnedAt: (thread: EnvironmentThreadShell) => number | undefined;
   readonly headerHeight: number;
@@ -396,6 +399,8 @@ export function threadArrangementPreviewTops(input: {
         ? sortInboxThreadsByReturn(remaining, input.returnedAt, context)
         : adjacentGroupMembers(sortActiveThreadsByOrderKey(remaining, undefined, context), true);
   }
+  if (input.statusOrder)
+    sorted = [...sortBySidebarStatus(sorted, input.statusOrder, input.boringSidebarEnabled)];
   sorted.forEach((thread, i) => tops.set(rowId(thread), activeTop + headerHeight + i * rowHeight));
   return tops;
 }

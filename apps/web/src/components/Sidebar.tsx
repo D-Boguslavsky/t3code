@@ -1,3 +1,7 @@
+import {
+  activeStatusOrder,
+  sortBySidebarStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isScopedSelectAllEvent } from "../lib/selectAll";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -573,8 +577,10 @@ function useSidebarThreads(input: {
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
+  const statusOrder = useClientSettings(activeStatusOrder);
+  const localVisits = useUiStateStore((s) => (statusOrder ? s.threadLastVisitedAtById : undefined));
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && !statusOrder && folderGroups === null;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -625,8 +631,10 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const { pinnedThreads, workingThreads, snoozedThreads, settledThreads } = partition;
+  const activeThreads = statusOrder
+    ? sortBySidebarStatus(partition.activeThreads, statusOrder, folderGroups !== null, localVisits)
+    : partition.activeThreads;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -708,6 +716,8 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    activeThreads,
+    autoOrder: statusOrder !== null,
     workingShelfEnabled,
     threads,
     searchableThreads:
@@ -1495,6 +1505,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
+    autoOrder,
     workingThreads,
     snoozedThreads,
     settledThreads,
@@ -2738,6 +2749,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Between folders, only a drag within Pinned changes the list.
     if (projectFolders !== null && (listed !== "pinned" || target.section !== "pinned"))
       return null;
+    if (autoOrder && target.section === "active") return null;
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;

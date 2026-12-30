@@ -1,3 +1,9 @@
+import {
+  orderHint,
+  sidebarOrderOptions,
+  sidebarStatusOptions,
+} from "@t3tools/client-runtime/state/thread-status";
+import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import {
   hiddenSettingInUse,
@@ -312,9 +318,17 @@ export function AutoSettleSettingsRows(props: {
 }
 
 export function SidebarSettings() {
+  const m = useMessages();
   const gt = useGT();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
+  const mode = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.sidebarOrderMode ?? "legacy")
+    : "legacy";
+  const order = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.sidebarStatusOrder ?? "cwi")
+    : "cwi";
+  const options = sidebarStatusOptions(m);
   const workingShelfEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
   const boringSidebarEnabled =
@@ -323,21 +337,52 @@ export function SidebarSettings() {
   return (
     <View className="gap-3">
       <SettingsSection title={gt`Sidebar`}>
-        <SettingsSwitchRow
-          icon="bolt.circle"
-          label={gt`Working section`}
-          value={workingShelfEnabled}
-          onValueChange={(value) => {
-            void savePreferences({ workingShelfEnabled: value });
+        <SettingsSelectRow
+          label={gt`Thread order`}
+          value={m(sidebarOrderOptions.find((x) => x.id === mode)!.title)}
+          actions={sidebarOrderOptions.map((x) => ({
+            id: x.id,
+            title: m(x.title),
+            state: x.id === mode ? "on" : "off",
+          }))}
+          onSelect={(id) => {
+            const choice = sidebarOrderOptions.find((x) => x.id === id);
+            if (choice) void savePreferences({ sidebarOrderMode: choice.id });
           }}
         />
+        {mode === "custom" && (
+          <SettingsSelectRow
+            borderTop
+            label={gt`Status order`}
+            value={options.find((x) => x.id === order)!.title}
+            actions={options.map((x) => ({ ...x, state: x.id === order ? "on" : "off" }))}
+            onSelect={(id) => {
+              const choice = options.find((x) => x.id === id);
+              if (choice) void savePreferences({ sidebarStatusOrder: choice.id });
+            }}
+          />
+        )}
+        {mode === "legacy" && (
+          <SettingsSwitchRow
+            icon="bolt.circle"
+            label={gt`Working section`}
+            value={workingShelfEnabled}
+            onValueChange={(value) => {
+              void savePreferences({ workingShelfEnabled: value });
+            }}
+          />
+        )}
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
-        <T>
-          Fold working and monitoring threads into a Working section. They return to the top of the
-          list when they need you. While this is on, active threads are ordered by time and cannot
-          be moved.
-        </T>
+        {mode !== "legacy" ? (
+          m(orderHint)
+        ) : (
+          <T>
+            Fold working and monitoring threads into a Working section. They return to the top of
+            the list when they need you. While this is on, active threads are ordered by time and
+            cannot be moved.
+          </T>
+        )}
       </Text>
       <SettingsSection>
         <SettingsSwitchRow

@@ -1,3 +1,7 @@
+import { SidebarOrderMode, SidebarStatusOrder } from "@t3tools/contracts/settings";
+import { msg, type M } from "gt-i18n";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { adjacentGroupMembers } from "./threadGroups.ts";
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenPermissionDenial, hasUnseenRunFailure } from "./threadSettled.ts";
 
@@ -147,4 +151,78 @@ export function shouldRecedeThreadListRow(input: {
     return !input.isUnread && !input.isWoke;
   }
   return false;
+}
+
+export const orderHint = msg(
+  "Dynamic shows completed threads first, then working, then idle. Requests and errors stay on top. Choose Legacy to use the Working section.",
+);
+const modeLabels = { legacy: msg("Legacy"), dynamic: msg("Dynamic"), custom: msg("Custom") };
+export const sidebarOrderOptions = SidebarOrderMode.literals.map((id) => ({
+  id,
+  title: modeLabels[id],
+}));
+
+const statusLabels = { c: msg("Completed"), w: msg("Working"), i: msg("Idle") };
+export function sidebarStatusOptions(resolve: M) {
+  return SidebarStatusOrder.literals.map((id) => ({
+    id,
+    title: Array.from(id, (key) => resolve(statusLabels[key as keyof typeof statusLabels])).join(
+      " → ",
+    ),
+  }));
+}
+
+// Rank once per row. Streaming updates leave same-status rows in their original order.
+export function sortBySidebarStatus(
+  threads: readonly EnvironmentThreadShell[],
+  order: SidebarStatusOrder,
+  folders = false,
+  localVisits?: Readonly<Record<string, string | undefined>>,
+) {
+  const ranked = threads.map((thread) => {
+    const row =
+      thread.lastVisitedAt === undefined && localVisits
+        ? {
+            ...thread,
+            lastVisitedAt:
+              localVisits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))] ?? null,
+          }
+        : thread;
+    const status = resolveThreadListRowStatus(row);
+    const completed = status === "ready" && hasUnseenCompletion(row);
+    const plan =
+      row.interactionMode === "plan" && row.hasActionableProposedPlan && status === "ready";
+    const rank =
+      completed || plan
+        ? order.indexOf("c")
+        : status === "working" || status === "preparing"
+          ? order.indexOf("w")
+          : status === "ready" ||
+              status === "waiting" ||
+              status === "offline" ||
+              status === "connecting" ||
+              status === "reconnecting"
+            ? order.indexOf("i")
+            : -1;
+    const time = completed
+      ? row.source?.latestRunQuiet
+        ? row.source.lastResultAt?.epochMilliseconds
+        : Date.parse(row.latestRun?.completedAt ?? "")
+      : undefined;
+    return { thread, rank, time: time || 0 };
+  });
+  ranked.sort((a, b) => a.rank - b.rank || b.time - a.time);
+  const sorted = ranked.map((row) => row.thread);
+  return folders ? sorted : adjacentGroupMembers(sorted);
+}
+
+export function activeStatusOrder(prefs: {
+  readonly sidebarOrderMode?: SidebarOrderMode;
+  readonly sidebarStatusOrder?: SidebarStatusOrder;
+}): SidebarStatusOrder | null {
+  return prefs.sidebarOrderMode === "dynamic"
+    ? "cwi"
+    : prefs.sidebarOrderMode === "custom"
+      ? (prefs.sidebarStatusOrder ?? "cwi")
+      : null;
 }

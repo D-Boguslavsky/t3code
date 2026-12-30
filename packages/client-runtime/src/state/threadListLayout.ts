@@ -1,3 +1,5 @@
+import type { SidebarStatusOrder } from "@t3tools/contracts/settings";
+import { sortBySidebarStatus } from "./threadStatus.ts";
 // oxlint-disable effecttsgo/global-date -- list rows read the wall clock for labels and snooze menus.
 import {
   threadGroupRows,
@@ -1289,6 +1291,7 @@ export function buildThreadListItems(input: {
   readonly environmentLabelById?: ReadonlyMap<EnvironmentId, string>;
   readonly settledLimit?: number;
   readonly now: string;
+  readonly statusOrder?: SidebarStatusOrder | null | undefined;
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
@@ -1397,8 +1400,9 @@ export function buildThreadListItems(input: {
   const orderedPinned = adjacentGroupMembers(
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
   );
-  const orderedActive =
-    projectFolders !== null || workingShelfEnabled
+  const orderedActive = input.statusOrder
+    ? sortBySidebarStatus(partition.activeThreads, input.statusOrder, projectFolders !== null)
+    : projectFolders !== null || workingShelfEnabled
       ? partition.activeThreads
       : adjacentGroupMembers(
           applyPendingThreadOrder(partition.activeThreads, "active", pending),

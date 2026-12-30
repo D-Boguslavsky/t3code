@@ -1,3 +1,4 @@
+import { activeStatusOrder } from "@t3tools/client-runtime/state/thread-status";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -779,7 +780,10 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
     return settled;
   }
   const prefs = readPreferences();
-  if (section === "active" && (prefs.boringSidebarEnabled || prefs.workingShelfEnabled)) {
+  if (
+    section === "active" &&
+    (activeStatusOrder(prefs) || prefs.boringSidebarEnabled || prefs.workingShelfEnabled)
+  ) {
     if (!configLoaded(thread)) return false;
     const lifecycle = threadDropLifecycle(thread, "active", new Date().toISOString());
     if (!lifecycle.unpin && !lifecycle.unsettle && !lifecycle.unsnooze) return false;

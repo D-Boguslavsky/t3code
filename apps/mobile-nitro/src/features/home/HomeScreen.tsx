@@ -1,3 +1,4 @@
+import { activeStatusOrder } from "@t3tools/client-runtime/state/thread-status";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
@@ -558,7 +559,9 @@ function observeInbox(
 }
 
 const tracksInboxReturns = (preferences: Preferences) =>
-  preferences.workingShelfEnabled && !preferences.boringSidebarEnabled;
+  !activeStatusOrder(preferences) &&
+  preferences.workingShelfEnabled &&
+  !preferences.boringSidebarEnabled;
 
 /**
  * Covered Chats holds its rows, but a thread's place in the inbox is set when it is seen to stop
@@ -898,9 +901,10 @@ function ChatsContent() {
 
   const now = useThreadListNow(threads, focused);
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
-  const workingShelfEnabled = preferences.workingShelfEnabled;
+  const statusOrder = activeStatusOrder(preferences);
+  const workingShelfEnabled = !statusOrder && preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
-  const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
+  const activeReorderDisabled = !!statusOrder || workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
     if (!boringSidebarEnabled) {
@@ -1030,6 +1034,7 @@ function ChatsContent() {
           : { environmentLabelById: searchEnvironmentLabelById }),
         settledLimit: settledVisibleCount,
         now: layoutTime,
+        statusOrder,
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
@@ -1054,6 +1059,7 @@ function ChatsContent() {
       selectedThreadKey,
       settledVisibleCount,
       layoutTime,
+      statusOrder,
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
