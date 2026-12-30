@@ -519,9 +519,9 @@ export function resolveCustomSnooze(input: CustomSnoozeInput, now: Date): string
     if (localSnoozeDate(wake) !== input.date || localSnoozeTime(wake) !== input.time) return null;
     wake = nextSnoozeOccurrence(wake, now);
   }
-  return Number.isFinite(wake.getTime()) && wake.getTime() > now.getTime()
-    ? wake.toISOString()
-    : null;
+  // A custom duration must never turn into the reserved “Indefinitely” option.
+  if (!(wake > now) || wake.getTime() >= Date.parse(INDEFINITE_SNOOZE_UNTIL)) return null;
+  return wake.toISOString();
 }
 
 export function localSnoozeDate(date: Date): string {
