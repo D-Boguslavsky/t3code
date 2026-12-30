@@ -654,7 +654,7 @@ export const ClientSettingsSchema = Schema.Struct({
   sidebarStatusOrder: SidebarStatusOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed("cwi" as const)),
   ),
-  sidebarPetEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  chatPetEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarThreadGroupTint: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarProjectGroupingMode: SidebarProjectGroupingMode.pipe(

@@ -32,7 +32,7 @@ const ForkSettings = Schema.Struct(
   Struct.pick(ClientSettingsSchema.fields, [
     "sidebarOrderMode",
     "sidebarStatusOrder",
-    "sidebarPetEnabled",
+    "chatPetEnabled",
   ]),
 );
 

@@ -312,7 +312,6 @@ import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
-import { SidebarPet } from "./sidebar/SidebarPet";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -1486,7 +1485,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const petEnabled = useClientSettings((s) => s.sidebarPetEnabled);
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -4521,7 +4519,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      {petEnabled ? <SidebarPet threads={visibleThreads} /> : null}
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>
   );

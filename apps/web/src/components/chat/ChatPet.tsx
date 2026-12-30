@@ -1,17 +1,13 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import * as Schema from "effect/Schema";
 import { useEffect, useRef } from "react";
 
 import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { observeResize } from "../../lib/observeResize";
-import {
-  createSidebarPet,
-  PET_ROWS,
-  type PetMood,
-  type SidebarPetEngine,
-} from "./sidebarPetEngine";
+import { useQuietThreadShells } from "../../state/entities";
+import { createChatPet, PET_ROWS, PIXEL, type PetMood, type ChatPetEngine } from "./chatPetEngine";
 
 const MEALS_KEY = "t3code:sidebar-pet:v1";
 const Meals = Schema.Struct({ day: Schema.String, count: Schema.Number, since: Schema.Number });
@@ -31,16 +27,24 @@ function readMeals(): typeof Meals.Type {
     : { day, count: 0, since: Math.max(midnight, saved?.since ?? 0) };
 }
 
-/** Keeps a ledge above the footer, so a long list never hides it. Each thread that finishes feeds the cat one fish. */
-export function SidebarPet({ threads }: { readonly threads: readonly EnvironmentThreadShell[] }) {
+/** Lives in the margin beside the composer. Each thread that finishes feeds the cat one fish. */
+export function ChatPet() {
+  return useClientSettings((s) => s.chatPetEnabled) ? <Pet /> : null;
+}
+
+function Pet() {
+  const threads = useQuietThreadShells().filter(
+    (thread) => thread.lineage.relationshipToParent !== "subagent",
+  );
   const still = useMediaQuery("(prefers-reduced-motion: reduce)");
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const engineRef = useRef<SidebarPetEngine | null>(null);
+  const engineRef = useRef<ChatPetEngine | null>(null);
 
   let mood: PetMood = "idle";
   let workers = 0;
   for (const thread of threads) {
+    if (thread.archivedAt !== null || thread.settledOverride === "settled") continue;
     const status = resolveThreadListStatus(thread);
     if (["approval", "input", "action", "request"].includes(status)) mood = "attention";
     if (status === "working" || status === "preparing") workers += 1;
@@ -62,14 +66,31 @@ export function SidebarPet({ threads }: { readonly threads: readonly Environment
     const host = hostRef.current;
     const canvas = canvasRef.current;
     if (!host || !canvas) return;
-    const engine = createSidebarPet(canvas, { still });
+    const engine = createChatPet(canvas, { still });
     engineRef.current = engine;
     const fit = () => engine.resize(host.clientWidth);
     fit();
     engine.setCount(readMeals().count);
     const unobserve = observeResize(host, fit);
+    // The margin stays click-through, so scrolling and selecting text beside the chat still work.
+    const click = (event: MouseEvent) => {
+      const box = canvas.getBoundingClientRect();
+      if (engine.hits(event.clientX - box.left, event.clientY - box.top)) engine.pet();
+    };
+    const owner = canvas.ownerDocument;
+    let looked = 0;
+    const move = (event: PointerEvent) => {
+      if (event.timeStamp - looked < 120) return;
+      looked = event.timeStamp;
+      const box = canvas.getBoundingClientRect();
+      engine.look(event.clientX - box.left, event.clientY - box.top);
+    };
+    owner.addEventListener("click", click);
+    owner.addEventListener("pointermove", move, { passive: true });
     return () => {
       unobserve();
+      owner.removeEventListener("click", click);
+      owner.removeEventListener("pointermove", move);
       engine.dispose();
       engineRef.current = null;
     };
@@ -102,19 +123,14 @@ export function SidebarPet({ threads }: { readonly threads: readonly Environment
     <div
       ref={hostRef}
       aria-hidden
-      data-sidebar-pet
-      className="relative mx-2 shrink-0"
-      style={{ height: PET_ROWS * 3 }}
+      data-chat-pet
+      // The chat column is centered between the lane insets, so this is exactly its left margin.
+      className="pointer-events-none absolute start-[calc(var(--chat-lane-inset-start,0px)+0.75rem)] bottom-2 w-[max(0px,calc((100%-var(--chat-content-max-width)-var(--chat-lane-inset-start,0px)-var(--chat-lane-inset-end,0px))/2-1.5rem))]"
+      style={{ height: PET_ROWS * PIXEL }}
     >
       <canvas
         ref={canvasRef}
-        className="absolute inset-x-0 bottom-0 w-full select-none [image-rendering:pixelated]"
-        style={{ height: PET_ROWS * 3 }}
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          const engine = engineRef.current;
-          if (engine?.hits(event.clientX - box.left, event.clientY - box.top)) engine.pet();
-        }}
+        className="absolute inset-0 size-full select-none [image-rendering:pixelated]"
       />
     </div>
   );

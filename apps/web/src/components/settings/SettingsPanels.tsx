@@ -1099,13 +1099,13 @@ export function GeneralSettingsPanel() {
           }
         />
         <SettingsRow
-          {...setting("sidebar-pet")}
-          description={gt`A cat lives below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
+          {...setting("chat-pet")}
+          description={gt`A cat lives in the empty space beside the chat when the window is wide enough. Each thread that finishes earns it a fish. Click to pet it.`}
           control={
             <Switch
-              checked={settings.sidebarPetEnabled}
-              onCheckedChange={(checked) => updateSettings({ sidebarPetEnabled: Boolean(checked) })}
-              aria-label={gt`Sidebar pet`}
+              checked={settings.chatPetEnabled}
+              onCheckedChange={(checked) => updateSettings({ chatPetEnabled: Boolean(checked) })}
+              aria-label={gt`Chat cat`}
             />
           }
         />
