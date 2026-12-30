@@ -2,7 +2,7 @@
 
 export type PetMood = "idle" | "working" | "attention";
 
-export const PET_ROWS = 34;
+export const PET_ROWS = 30;
 const PIXEL = 3;
 const SLEEP_AFTER_MS = 180_000;
 
@@ -94,8 +94,7 @@ export interface SidebarPetEngine {
   setCount(count: number): void;
   feed(count: number): void;
   pet(): void;
-  /** Hides and stops the cat when the gap is too short for it. */
-  resize(cssWidth: number, cssHeight: number): void;
+  resize(cssWidth: number): void;
   hits(cssX: number, cssY: number): boolean;
   dispose(): void;
 }
@@ -126,7 +125,6 @@ export function createSidebarPet(
   let particles: Particle[] = [];
   let timer: number | undefined;
   let lastFrame = "";
-  let shown = true;
 
   const paint = (art: readonly string[], left: number, top: number, flip = false) => {
     for (let row = 0; row < art.length; row += 1) {
@@ -335,7 +333,6 @@ export function createSidebarPet(
   const tick = () => {
     window.clearTimeout(timer);
     timer = undefined;
-    if (!shown) return;
     const now = performance.now();
     const delay = advance(now);
     draw(now);
@@ -378,13 +375,7 @@ export function createSidebarPet(
       }
       wake();
     },
-    resize(cssWidth, cssHeight) {
-      const fits = cssHeight >= (PET_ROWS + 3) * PIXEL;
-      if (fits !== shown) {
-        shown = fits;
-        canvas.style.display = fits ? "block" : "none";
-        wake();
-      }
+    resize(cssWidth) {
       const next = Math.max(30, Math.floor(cssWidth / PIXEL));
       if (next === columns && canvas.width === next) return;
       columns = next;

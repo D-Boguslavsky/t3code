@@ -31,10 +31,10 @@ function readMeals(): typeof Meals.Type {
     : { day, count: 0, since: Math.max(midnight, saved?.since ?? 0) };
 }
 
-/** Fills the gap below the active threads. Each thread that finishes feeds the cat one fish. */
+/** Keeps a ledge above the footer, so a long list never hides it. Each thread that finishes feeds the cat one fish. */
 export function SidebarPet({ threads }: { readonly threads: readonly EnvironmentThreadShell[] }) {
   const still = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const hostRef = useRef<HTMLLIElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<SidebarPetEngine | null>(null);
 
@@ -64,7 +64,7 @@ export function SidebarPet({ threads }: { readonly threads: readonly Environment
     if (!host || !canvas) return;
     const engine = createSidebarPet(canvas, { still });
     engineRef.current = engine;
-    const fit = () => engine.resize(host.clientWidth, host.clientHeight);
+    const fit = () => engine.resize(host.clientWidth);
     fit();
     engine.setCount(readMeals().count);
     const unobserve = observeResize(host, fit);
@@ -99,12 +99,12 @@ export function SidebarPet({ threads }: { readonly threads: readonly Environment
   }, [finishedKey]);
 
   return (
-    <li
+    <div
       ref={hostRef}
       aria-hidden
       data-sidebar-pet
-      // List motion slides every row; the cat stays on its ledge, so important styles win over it.
-      className="relative min-h-0 flex-1 list-none transform-none! opacity-100!"
+      className="relative mx-2 shrink-0"
+      style={{ height: PET_ROWS * 3 }}
     >
       <canvas
         ref={canvasRef}
@@ -116,6 +116,6 @@ export function SidebarPet({ threads }: { readonly threads: readonly Environment
           if (engine?.hits(event.clientX - box.left, event.clientY - box.top)) engine.pet();
         }}
       />
-    </li>
+    </div>
   );
 }

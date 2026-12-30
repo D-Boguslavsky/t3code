@@ -1100,7 +1100,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("sidebar-pet")}
-          description={gt`A cat lives in the empty space below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
+          description={gt`A cat lives below your threads. Each thread that finishes earns it a fish. Click to pet it.`}
           control={
             <Switch
               checked={settings.sidebarPetEnabled}
