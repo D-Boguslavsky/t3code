@@ -5,8 +5,11 @@
 
 export type PetMood = "idle" | "working" | "attention";
 
-export const PET_ROWS = 60;
+export const PET_ROWS = 76;
 export const PIXEL = 4;
+/** Kittens sit on a shelf above the cat, one slot per running thread. */
+export const SHELF = { top: 26, left: 2, pitch: 14, width: 10, height: 9 };
+const PLANK = SHELF.top + SHELF.height;
 const MIN_WIDTH = 110;
 const NAP_AFTER_MS = 240_000;
 
@@ -93,6 +96,80 @@ const YARN = [
   [".RRRR.", "RRSRRR", "RSRSRR", "RRSRSR", "RRRSRR", ".RRRR."],
 ];
 
+const KITTEN = [
+  ".K......K.",
+  "KFK....KFK",
+  "KFFKKKKFFK",
+  "KFFFFFFFFK",
+  "KFKFFFFKFK",
+  "KFFFPPFFFK",
+  ".KFFFFFFK.",
+  "KFFFFFFFFK",
+  "KKKKKKKKKK",
+];
+const KITTEN_LAPTOP = ["KGGGGGGK", "KGGBBGGK", "KKKKKKKK"];
+const FUR = ["#a7afbf", "#f3d9b1", "#8a6650", "#f6a75c", "#6f7690", "#f4f1ec"];
+const FLAME = ["..R..", ".RR..", ".RYR.", "RYYYR", ".RYR."];
+const TIMES = ["L.L", ".L.", "L.L"];
+const PLUS = ["...", ".L.", "LLL", ".L."];
+
+/** One per level, drawn between the ears with its last row on the forehead. */
+const HATS = [
+  ["M.MM.M", "MMWWMM", "M.MM.M"],
+  [".P.P..", "PPYPP.", ".P.P.."],
+  ["...WW...", "..BBBB..", ".BBBBBB.", "WWWWWWWW"],
+  ["...YY...", "...RR...", "..TTTT..", "..RRRR..", ".TTTTTT."],
+  ["..WWWW..", ".WWWWWW.", ".WWWWWW.", "..WWWW..", "..LLLL.."],
+  ["....M...", "...MM...", "..MMYM..", "..MMMM..", ".MYMMMM.", "MMMMMMMM"],
+  [".GGGGGG.", ".GGGGGG.", ".GGGGGG.", ".RRRRRR.", "GGGGGGGG"],
+  ["Y..YY..Y", "YY.YY.YY", "YYYYYYYY", "YRYBBYRY", "YYYYYYYY"],
+];
+export const HAT_COUNT = HATS.length;
+
+/** Level 1 takes 5 points, and every further level 5 more than the one before. */
+export function petLevel(points: number): { level: number; progress: number } {
+  let level = 0;
+  let left = points;
+  while (left >= (level + 1) * 5) {
+    level += 1;
+    left -= level * 5;
+  }
+  return { level, progress: left / ((level + 1) * 5) };
+}
+
+export interface PetProgress {
+  readonly count: number;
+  readonly points: number;
+  readonly combo: number;
+  readonly comboUntil: number;
+}
+export interface Meal {
+  readonly thread: string;
+  readonly golden: boolean;
+  /** Shown once the cat has caught the fish. */
+  readonly progress: PetProgress;
+}
+export interface Worker {
+  readonly thread: string;
+  readonly asking: boolean;
+}
+interface Kitten {
+  readonly thread: string;
+  readonly fur: string;
+  asking: boolean;
+  x: number;
+  home: number;
+  /** Rows showing above the shelf. */
+  shown: number;
+  leavesAt: number;
+}
+
+const furOf = (thread: string) => {
+  let hash = 0;
+  for (const letter of thread) hash = (hash * 31 + letter.charCodeAt(0)) % 9973;
+  return FUR[hash % FUR.length]!;
+};
+
 interface Particle {
   x: number;
   y: number;
@@ -114,8 +191,9 @@ type Act = "sit" | "walk" | "leap" | "groom" | "stretch" | "sleep";
 
 export interface ChatPetEngine {
   setMood(mood: PetMood, workers: number): void;
-  setCount(count: number): void;
-  feed(count: number): void;
+  setCrew(crew: readonly Worker[], hidden: number): void;
+  setProgress(progress: PetProgress): void;
+  feed(meals: readonly Meal[]): void;
   pet(): void;
   /** Hides and stops the cat when the margin is too narrow for it. */
   resize(cssWidth: number): void;
@@ -127,7 +205,12 @@ export interface ChatPetEngine {
 
 export function createChatPet(
   canvas: HTMLCanvasElement,
-  options: { readonly still: boolean; readonly random?: () => number },
+  options: {
+    readonly still: boolean;
+    readonly random?: () => number;
+    readonly onFinish?: (thread: string) => void;
+    readonly onLevel?: (level: number) => void;
+  },
 ): ChatPetEngine {
   const random = options.random ?? Math.random;
   const between = (low: number, high: number) => low + random() * (high - low);
@@ -142,7 +225,10 @@ export function createChatPet(
   let mood: PetMood = "idle";
   let workers = 0;
   let atDesk = false;
-  let count = 0;
+  let progress: PetProgress = { count: 0, points: 0, combo: 0, comboUntil: 0 };
+  let kittens: Kitten[] = [];
+  let hidden = 0;
+  let partyUntil = 0;
   let step = 0;
   let leap = 0;
   let leapHeight = 9;
@@ -155,8 +241,9 @@ export function createChatPet(
   let lastEvent = performance.now();
   let pointer = { column: 0, row: 0, at: -Infinity };
   let gaze = 0;
-  let fish: { x: number; y: number; vy: number } | null = null;
-  let meals = 0;
+  let fish: { x: number; y: number; vy: number; readonly meal: Meal } | null = null;
+  let pending: Meal | null = null;
+  let meals: Meal[] = [];
   let toy: Toy | null = null;
   let particles: Particle[] = [];
   let timer: number | undefined;
@@ -164,15 +251,80 @@ export function createChatPet(
 
   const clamp = (column: number) => Math.max(2, Math.min(columns - 24, column));
 
-  const paint = (art: readonly string[], left: number, top: number, flip = false) => {
+  const paint = (
+    art: readonly string[],
+    left: number,
+    top: number,
+    flip = false,
+    tint?: string,
+  ) => {
     for (let row = 0; row < art.length; row += 1) {
       const line = art[row]!;
       for (let column = 0; column < line.length; column += 1) {
-        const color = COLORS[line[flip ? line.length - 1 - column : column]!];
+        const key = line[flip ? line.length - 1 - column : column]!;
+        if (key === ".") continue;
+        const color = tint !== undefined && key !== "K" && key !== "P" ? tint : COLORS[key];
         if (color === undefined) continue;
         context.fillStyle = color;
         context.fillRect(Math.round(left) + column, Math.round(top) + row, 1, 1);
       }
+    }
+  };
+
+  const number = (value: number, left: number, top: number, tint?: string) =>
+    Array.from(String(value), (digit, index) =>
+      paint(DIGITS[Number(digit)]!, left + index * 4, top, false, tint),
+    );
+
+  const head = (left: number, top: number, flip = false) => {
+    paint(HEAD, left, top, flip);
+    const { level } = petLevel(progress.points);
+    if (level === 0) return;
+    const hat = HATS[Math.min(level, HATS.length) - 1]!;
+    paint(hat, left + Math.floor((14 - hat[0]!.length) / 2), top + 4 - hat.length, flip);
+  };
+
+  const scoreboard = () => {
+    paint(FISH, 1, 1);
+    number(progress.count, 11, 1);
+    if (progress.combo > 1 && Date.now() < progress.comboUntil) {
+      const left = 14 + String(progress.count).length * 4;
+      paint(FLAME, left, 1);
+      paint(TIMES, left + 7, 3, false, COLORS.Y);
+      number(progress.combo, left + 11, 1, COLORS.Y);
+    }
+    const width = 32;
+    context.fillStyle = "#7d859766";
+    context.fillRect(1, 9, width, 2);
+    context.fillStyle = COLORS.Y!;
+    context.fillRect(1, 9, Math.round(petLevel(progress.points).progress * width), 2);
+  };
+
+  const mealFrom = (thread: string) =>
+    pending?.thread === thread ? pending : meals.find((meal) => meal.thread === thread);
+
+  const shelf = () => {
+    if (kittens.length === 0) return;
+    kittens.forEach((kitten, index) => {
+      const nod = !kitten.asking && (step + index * 2) % 5 === 0 ? 1 : 0;
+      const rows = Math.max(0, kitten.shown - nod);
+      const top = PLANK - rows;
+      paint(KITTEN.slice(0, rows), kitten.x, top, false, kitten.fur);
+      if (rows < SHELF.height - 1) return;
+      const meal = mealFrom(kitten.thread);
+      if (meal) paint(FISH, kitten.x + 1, PLANK - 5, false, meal.golden ? COLORS.Y : undefined);
+      else if (kitten.asking) paint(BANG, kitten.x + 4, top - 6 + (step % 2));
+      else if (kitten.leavesAt === Infinity) paint(KITTEN_LAPTOP, kitten.x + 1, PLANK - 3);
+    });
+    const end = Math.max(...kittens.map((kitten) => kitten.x)) + SHELF.width + 2;
+    context.fillStyle = "#a8703f";
+    context.fillRect(0, PLANK, end, 1);
+    context.fillStyle = "#7a4c28";
+    context.fillRect(0, PLANK + 1, end, 1);
+    for (const bracket of [3, end - 5]) context.fillRect(bracket, PLANK + 2, 2, 2);
+    if (hidden > 0) {
+      paint(PLUS, end + 2, PLANK - 6);
+      number(hidden, end + 6, PLANK - 6);
     }
   };
 
@@ -218,11 +370,8 @@ export function createChatPet(
     const happy = now < happyUntil;
     const blink = now < blinkUntil;
     context.clearRect(0, 0, columns, PET_ROWS);
-    if (count > 0) {
-      const digits = String(count);
-      paint(FISH, 1, 1);
-      Array.from(digits, (digit, index) => paint(DIGITS[Number(digit)]!, 11 + index * 4, 1));
-    }
+    scoreboard();
+    shelf();
     if (toy?.kind === "yarn") paint(YARN[Math.abs(Math.round(toy.x / 3)) % 2]!, toy.x, toy.y);
 
     const left = Math.round(x);
@@ -241,7 +390,7 @@ export function createChatPet(
       }
       paint(SIDE, at(0, 15), bodyTop - (act === "stretch" ? 1 : 0), flip);
       const headTop = PET_ROWS - (low ? 11 : 16) + stride;
-      paint(HEAD, at(act === "stretch" ? 10 : 8, 14), headTop, flip);
+      head(at(act === "stretch" ? 10 : 8, 14), headTop, flip);
       eyes(at(act === "stretch" ? 10 : 8, 14), headTop, low || blink, happy);
       if (act === "sleep") {
         const drift = step % 4;
@@ -255,7 +404,7 @@ export function createChatPet(
       paint(step % 4 < 2 ? TAIL_UP : TAIL_MID, left + 11, top + 11, true);
       paint(SIT, left, top + 11);
       const nod = typing ? Number(step % 6 === 1) : act === "groom" ? step % 2 : 0;
-      paint(HEAD, left, top + nod);
+      head(left, top + nod);
       eyes(left, top + nod, blink || act === "groom", happy);
       if (act === "groom") paint(["KCCK", "KCCK", ".KK."], left + 8, top + 8 + (step % 2));
       if (typing) {
@@ -266,7 +415,7 @@ export function createChatPet(
       if (mood === "attention") paint(BANG, left + 16, top - 2 + (step % 2));
     }
     if (toy?.kind === "butterfly") paint(BUTTERFLY[step % 2]!, toy.x, toy.y);
-    if (fish) paint(FISH, fish.x, fish.y);
+    if (fish) paint(FISH, fish.x, fish.y, false, fish.meal.golden ? COLORS.Y : undefined);
     for (const particle of particles) paint(particle.art, particle.x, particle.y);
   };
 
@@ -288,18 +437,46 @@ export function createChatPet(
     act = "sit";
     nextIdea = now + between(low, high);
   };
+  const kittenOf = (meal: Meal) => kittens.find((kitten) => kitten.thread === meal.thread);
+  const drop = () => {
+    if (!pending) return;
+    const kitten = kittenOf(pending);
+    act = "sit";
+    fish = { x: kitten ? kitten.x + 1 : x + 3, y: kitten ? PLANK - 5 : -6, vy: 0.6, meal: pending };
+    if (kitten && kitten.leavesAt !== Infinity) kitten.leavesAt = performance.now() + 400;
+    pending = null;
+  };
+  /** Runs the cat under the next fish, then lets the kitten push it off the shelf. */
   const serve = () => {
-    if (options.still || meals === 0 || fish) return;
-    meals -= 1;
+    if (options.still || fish) return;
+    pending ??= meals.shift() ?? null;
+    if (!pending) return;
     lastEvent = performance.now();
     toy = null;
+    laps = 0;
     atDesk = false;
-    if (act !== "leap") act = "sit";
-    fish = { x: x + 3, y: -6, vy: 0.6 };
+    if (act === "leap") return;
+    const kitten = kittenOf(pending);
+    if (!kitten || !goTo(kitten.x - 2, 4)) drop();
+  };
+  const eat = (meal: Meal, now: number) => {
+    const before = petLevel(progress.points).level;
+    progress = meal.progress;
+    const { level } = petLevel(progress.points);
+    const combo = Math.min(progress.combo, 8);
+    const confetti = [["Y"], ["B"], ["T"], ["P"], HEART];
+    burst(x + 7, PET_ROWS - 32, confetti, (meal.golden ? 60 : 18) + combo * 5, 1 + combo * 0.15);
+    happyUntil = now + 2400;
+    if (meal.golden) partyUntil = now + 1600;
+    if (level > before) {
+      partyUntil = now + 4000;
+      options.onLevel?.(level);
+    }
   };
 
   const think = (now: number) => {
-    if (now - pointer.at < 4000 && pointer.row > PET_ROWS - 34) {
+    if (pending || meals.length > 0) return serve();
+    if (now - pointer.at < 4000 && pointer.row > PLANK) {
       atDesk = false;
       if (goTo(pointer.column - 10, 2.6)) return;
       if (random() < 0.5) return jump(8);
@@ -322,7 +499,7 @@ export function createChatPet(
       toy = {
         kind: "butterfly",
         x: fromLeft ? -4 : columns,
-        y: between(18, 30),
+        y: between(42, 48),
         vx: fromLeft ? 1.3 : -1.3,
         age: 0,
       };
@@ -330,7 +507,7 @@ export function createChatPet(
       toy = {
         kind: "yarn",
         x: between(6, columns - 12),
-        y: -6,
+        y: kittens.length > 0 ? PLANK + 4 : -6,
         vx: between(-1, 1),
         vy: 0,
         kicks: 0,
@@ -419,15 +596,30 @@ export function createChatPet(
     }
     if (fish) {
       fish.y += fish.vy;
+      fish.x += (x + 3 - fish.x) * 0.25;
       fish.vy = Math.min(3, fish.vy + 0.25);
       if (fish.y > PET_ROWS - 46 && act !== "leap") jump(17);
       if (act === "leap" && fish.y > PET_ROWS - 34) {
-        burst(fish.x + 4, fish.y, [["Y"], ["B"], ["T"], ["P"], HEART], 22);
+        const { meal } = fish;
         fish = null;
-        happyUntil = now + 2400;
+        eat(meal, now);
       }
     }
     play(now);
+    if (now < partyUntil) {
+      for (let index = 0; index < 2; index += 1) {
+        particles.push({
+          x: between(0, columns),
+          y: -1,
+          vx: between(-0.4, 0.4),
+          vy: between(1, 2),
+          life: 40,
+          gravity: 0.05,
+          art: [["Y"], ["B"], ["T"], ["P"], ["M"]][Math.floor(random() * 5)]!,
+        });
+      }
+      if (act === "sit" && !fish && !pending) jump(10);
+    }
     if (act === "leap") {
       leap += 1;
       x = clamp(x + leapDrift);
@@ -444,7 +636,8 @@ export function createChatPet(
         if (laps > 0) {
           laps -= 1;
           goTo(facing > 0 ? 2 : columns, 4);
-        } else if (!toy) rest(now, 1500, 5000);
+        } else if (pending) drop();
+        else if (!toy) rest(now, 1500, 5000);
       }
       return speed > 2 ? 90 : 120;
     }
@@ -475,12 +668,32 @@ export function createChatPet(
     return particles.length > 0 ? 95 : 300;
   };
 
+  /** Returns whether any kitten is still moving. */
+  const shuffle = (now: number) => {
+    let moving = false;
+    for (const kitten of kittens) {
+      if (kitten.x !== kitten.home) {
+        kitten.x += Math.sign(kitten.home - kitten.x);
+        moving = true;
+      }
+      const leaving = now > kitten.leavesAt && !mealFrom(kitten.thread);
+      const height = leaving ? 0 : SHELF.height;
+      if (kitten.shown !== height) {
+        kitten.shown = Math.max(0, Math.min(SHELF.height, kitten.shown + (leaving ? -2 : 2)));
+        moving = true;
+      }
+    }
+    kittens = kittens.filter((kitten) => kitten.shown > 0 || now <= kitten.leavesAt);
+    return moving;
+  };
+
   const tick = () => {
     window.clearTimeout(timer);
     timer = undefined;
     if (!shown) return;
     const now = performance.now();
-    const delay = advance(now);
+    const pace = advance(now);
+    const delay = shuffle(now) ? Math.min(pace, 95) : pace;
     draw(now);
     if (!options.still && !document.hidden) timer = window.setTimeout(tick, delay);
   };
@@ -503,20 +716,61 @@ export function createChatPet(
       if (atDesk) nextIdea = lastEvent + between(3000, 6000);
       wake();
     },
-    setCount(next) {
-      count = next;
+    setCrew(crew, more) {
+      const now = performance.now();
+      hidden = more;
+      for (const kitten of kittens) {
+        if (crew.some((worker) => worker.thread === kitten.thread)) continue;
+        kitten.asking = false;
+        // Lingers, since the finished run can arrive just after the status change.
+        if (kitten.leavesAt === Infinity) kitten.leavesAt = now + 1500;
+      }
+      crew.forEach((worker, index) => {
+        const home = SHELF.left + index * SHELF.pitch;
+        const known = kittens.find((kitten) => kitten.thread === worker.thread);
+        if (known) {
+          Object.assign(known, { asking: worker.asking, home, leavesAt: Infinity });
+          return;
+        }
+        kittens.push({
+          thread: worker.thread,
+          fur: furOf(worker.thread),
+          asking: worker.asking,
+          x: home,
+          home,
+          shown: options.still ? SHELF.height : 1,
+          leavesAt: Infinity,
+        });
+      });
+      if (options.still) {
+        kittens = kittens.filter((kitten) => kitten.leavesAt === Infinity);
+        for (const kitten of kittens) kitten.x = kitten.home;
+      }
       wake();
     },
-    feed(amount) {
-      meals = Math.min(5, meals + amount);
-      serve();
+    setProgress(next) {
+      progress = next;
+      wake();
+    },
+    feed(next) {
+      const last = next.at(-1);
+      if (last) options.onFinish?.(last.thread);
+      if (options.still && last) {
+        const before = petLevel(progress.points).level;
+        progress = last.progress;
+        const { level } = petLevel(progress.points);
+        if (level > before) options.onLevel?.(level);
+      } else {
+        meals = [...meals, ...next].slice(-5);
+        serve();
+      }
       wake();
     },
     pet() {
       const now = performance.now();
       lastEvent = now;
       happyUntil = now + 1800;
-      if (!options.still && !fish) {
+      if (!options.still && !fish && !pending) {
         atDesk = false;
         toy = null;
         laps = 0;
@@ -546,8 +800,7 @@ export function createChatPet(
       const now = performance.now();
       const column = cssX / PIXEL;
       const row = cssY / PIXEL;
-      const close =
-        column > -4 && column < columns + 4 && row > PET_ROWS - 34 && row < PET_ROWS + 4;
+      const close = column > -4 && column < columns + 4 && row > PLANK && row < PET_ROWS + 4;
       pointer = { column, row: close ? row : 0, at: now };
       if (!close) return;
       lastEvent = now;
